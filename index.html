@@ -16,6 +16,7 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
 @media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{width:calc(100% - 26px)}.hero{padding:27px 0 25px}.hero .ornament{display:none}.filters{padding:12px;gap:9px}.filter-search{grid-column:1/-1}.filter-sort{grid-column:1/-1}.card h2{font-size:1.16rem}}
 .sync{background:#fff;padding:11px 13px;border:1px solid var(--rule);border-radius:12px;margin-bottom:10px;font-weight:650}.notice:not(:empty){padding:9px 0;color:var(--rose)}#progress{font-size:.87rem;margin-left:.35rem;color:var(--weak)}.mark{font:inherit;font-size:.93rem;font-weight:730;min-height:44px;background:#e2f0e8;color:#154936;border:1px solid #9fb7a8;border-radius:9px;padding:8px 10px;margin-top:10px;cursor:pointer}.mark:disabled{opacity:.55;cursor:default}
+.add-gift{margin:14px 0;background:#fff;border:1px solid var(--rule);border-radius:14px;padding:11px 14px}.add-gift summary{cursor:pointer;font-weight:750;color:var(--forest);padding:5px}.add-gift .filters{border:0;padding:0;margin:10px 0;grid-template-columns:1fr 2fr}.add-gift button{margin-top:0}.add-gift [hidden]{display:none}.add-gift .form-note{font-size:.875rem;color:var(--weak);margin:.1rem 0 .6rem}.add-gift button:disabled{opacity:.55}.card .tag.added{background:#e1edfa;color:#214768}@media(max-width:560px){.add-gift .filters{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -26,6 +27,20 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
 </div></header>
 <main class="wrap">
   <div id="sync" role="status" class="sync">Loading the shared checklist…</div><div id="notice" role="status" aria-live="polite" class="notice"></div>
+  <details class="add-gift" id="add-gift" hidden>
+    <summary>Add a gift</summary>
+    <form id="new-gift">
+      <div class="filters">
+        <label>For<select id="new-recipient" required><option value="" disabled selected>Choose a child</option></select></label>
+        <label>Gift name<input id="new-name" required maxlength="100" placeholder="e.g., Watercolor set"></label>
+        <label>Price (optional)<input id="new-price" type="number" min="0" max="10000" step=".01" inputmode="decimal" placeholder="0.00"></label>
+        <label>Store link (optional)<input id="new-link" type="url" maxlength="1000" placeholder="https://"></label>
+      </div>
+      <p class="form-note">New gifts are visible to everyone with the full family link.</p>
+      <button type="submit" class="mark" id="save-gift" disabled>Add to list</button>
+      <p id="add-feedback" role="status" aria-live="polite"></p>
+    </form>
+  </details>
   <fieldset><legend>Shop for</legend><div class="chips" id="kids">
     <button type="button" data-kid="All" aria-pressed="true">All kids</button>
   </div></fieldset>
@@ -40,6 +55,6 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
   <section class="grid" id="results" aria-label="Gifts"></section>
   <noscript>Open this file in a browser with JavaScript enabled to see the gift list.</noscript>
 </main>
-<script type="module" src="./app.js?v=1"></script>
+<script type="module" src="./app.js?v=2"></script>
 </body>
 </html>

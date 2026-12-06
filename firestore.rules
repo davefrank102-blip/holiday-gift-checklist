@@ -6,14 +6,39 @@ service cloud.firestore {
     function openBoard(id) {
       return validBoard(id) && exists(boardPath(id)) && get(boardPath(id)).data.enabled == true;
     }
+    function isAdded(id, giftId) {
+      return giftId.matches('^[A-Za-z0-9]{20}$')
+        && exists(/databases/$(database)/documents/giftBoards/$(id)/additions/$(giftId));
+    }
+    function allowedGift(id, giftId) {
+      return (giftId.matches('^gift-[0-9]{3}$')
+        && giftId.matches(get(boardPath(id)).data.allowedGiftPattern))
+        || isAdded(id, giftId);
+    }
+    function validAddition(d) {
+      return d.keys().hasAll(['name','recipient','url','priceCents','createdAt'])
+        && d.keys().hasOnly(['name','recipient','url','priceCents','createdAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+        && d.recipient is int && d.recipient >= 0 && d.recipient <= 2
+        && d.url is string && d.url.size() <= 1000
+        && (d.url == '' || d.url.matches('^https://[^/@?# ]+([/?#].*)?$'))
+        && (d.priceCents == null || (d.priceCents is int && d.priceCents >= 0 && d.priceCents <= 1000000))
+        && d.createdAt == request.time;
+    }
     match /giftBoards/{id} {
       allow get: if validBoard(id) && resource.data.enabled == true;
       allow list, write: if false;
+      match /additions/{giftId} {
+        allow get, list: if openBoard(id);
+        allow create: if openBoard(id)
+          && giftId.matches('^[A-Za-z0-9]{20}$')
+          && validAddition(request.resource.data);
+        allow update, delete: if false;
+      }
       match /purchases/{giftId} {
         allow get, list: if openBoard(id);
         allow create, update: if openBoard(id)
-          && giftId.matches('^gift-[0-9]{3}$')
-          && giftId.matches(get(boardPath(id)).data.allowedGiftPattern)
+          && allowedGift(id, giftId)
           && request.resource.data.keys().hasAll(['purchased','updatedAt'])
           && request.resource.data.keys().hasOnly(['purchased','updatedAt'])
           && request.resource.data.purchased is bool
