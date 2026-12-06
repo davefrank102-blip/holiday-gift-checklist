@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function validBoard(id) { return id.matches('^[a-f0-9]{64}$'); }
+    function boardPath(id) { return /databases/$(database)/documents/giftBoards/$(id); }
+    function openBoard(id) {
+      return validBoard(id) && exists(boardPath(id)) && get(boardPath(id)).data.enabled == true;
+    }
+    match /giftBoards/{id} {
+      allow get: if validBoard(id) && resource.data.enabled == true;
+      allow list, write: if false;
+      match /purchases/{giftId} {
+        allow get, list: if openBoard(id);
+        allow create, update: if openBoard(id)
+          && giftId.matches('^gift-[0-9]{3}$')
+          && giftId.matches(get(boardPath(id)).data.allowedGiftPattern)
+          && request.resource.data.keys().hasAll(['purchased','updatedAt'])
+          && request.resource.data.keys().hasOnly(['purchased','updatedAt'])
+          && request.resource.data.purchased is bool
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

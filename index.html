@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>Christmas Gift Dashboard</title>
+<meta name="description" content="Compare gifts and shop three Christmas wish lists.">
+<style>
+:root{color-scheme:light;--bg:#edf3ef;--paper:#fff;--ink:#182b27;--weak:#435b53;--forest:#154936;--soft:#e2f0e8;--rule:#c9d8cf;--rose:#8a3240;--gold:#7b4b1b}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}a{color:var(--forest)}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #c25c27;outline-offset:3px}
+.wrap{width:min(1120px,100% - 36px);margin:auto}.hero{padding:40px 0 36px;background:#183f32;color:#fff;position:relative}.hero h1{font:700 clamp(2.3rem,7vw,4.3rem)/1 Georgia,serif;letter-spacing:-.045em;margin:11px 0 13px}.hero p{color:#e1eee5;margin:0;max-width:55ch}.cap{font-weight:750;letter-spacing:.12em;text-transform:uppercase;font-size:.83rem;color:#f0d4a2}.hero .wrap{position:relative}.hero .ornament{position:absolute;right:12px;bottom:3px;font:3.1rem Georgia,serif;color:#e6c182;opacity:.9}.hero .small{font-size:.9rem;margin-top:15px;color:#d9e8df}
+main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend{font-weight:750;padding:0;margin-bottom:7px}.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button,.secondary{font:inherit;min-height:44px;border-radius:100px;border:1px solid #a9bfb2;color:var(--forest);background:#fff;padding:7px 15px;cursor:pointer;font-weight:650}.chips button[aria-pressed=true]{background:var(--forest);color:#fff;border-color:var(--forest)}.chips button:hover,.secondary:hover{box-shadow:0 0 0 2px #a8c9b8}.filters{background:var(--paper);padding:17px;border:1px solid var(--rule);border-radius:18px;display:grid;grid-template-columns:1.55fr 1fr .8fr .9fr;gap:12px;margin:14px 0}.filters label{display:block;font-size:.9rem;font-weight:750}.filters input,.filters select{margin-top:4px;width:100%;min-width:0;min-height:44px;border:1px solid #a7b9b0;border-radius:9px;padding:8px 10px;font:inherit;color:var(--ink);background:#fff}.filters select{appearance:none;padding-right:30px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' fill='none' stroke='%23154936' stroke-width='1.7'/%3E%3C/svg%3E") no-repeat right 10px center}
+.info{background:#f8fbf9;padding:8px 13px;border:1px solid var(--rule);border-radius:12px;color:var(--weak);font-size:.9rem}.info summary{cursor:pointer;padding:4px;font-weight:700;color:var(--forest)}.info p{margin:5px 4px 7px}.result-head{display:flex;gap:11px;justify-content:space-between;align-items:center;margin:18px 0 10px}.result-head strong{font-size:1.12rem}.secondary{min-height:41px;padding:5px 13px;font-size:.9rem}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}.card{border:1px solid var(--rule);border-radius:15px;background:white;padding:15px;display:flex;flex-direction:column;min-width:0}.card h2{font-size:1.11rem;line-height:1.25;margin:8px 0 10px}.card h2 a{text-underline-offset:3px;text-decoration-thickness:1px}.card h2 a:hover{color:var(--rose)}.meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:space-between}.person,.tag{font-size:.81rem;font-weight:750;border-radius:30px;padding:3px 8px}.person{background:var(--soft);color:var(--forest)}.tag{background:#eef1ef;color:#3d554c}.tag.exact{background:#d9f0e3;color:#1c5b41}.tag.other{background:#faedda;color:#734317}.tag.skip{background:#f5e5e6;color:#7d303d}.price{font-size:1.65rem;line-height:1.2;font-weight:800;letter-spacing:-.038em;color:#154936}.seller,.baseline,.note{font-size:.89rem;color:var(--weak);margin:4px 0 0}.note{margin:9px 0 11px}.actions{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px;padding-top:9px}.actions a{display:inline-flex;align-items:center;min-height:43px;padding:6px 10px;border-radius:8px;border:1px solid #a4bdae;font-weight:700;text-decoration:none;font-size:.875rem}.actions a.primary{background:var(--forest);color:white;border-color:var(--forest)}.actions a:hover{text-decoration:underline}.empty{padding:25px;border:1px dashed #9bb3a7;border-radius:14px;color:var(--weak)}footer{padding-top:23px;color:var(--weak);font-size:.9rem}footer a{display:inline-block;padding:4px 10px 4px 0}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{width:calc(100% - 26px)}.hero{padding:27px 0 25px}.hero .ornament{display:none}.filters{padding:12px;gap:9px}.filter-search{grid-column:1/-1}.filter-sort{grid-column:1/-1}.card h2{font-size:1.16rem}}
+.sync{background:#fff;padding:11px 13px;border:1px solid var(--rule);border-radius:12px;margin-bottom:10px;font-weight:650}.notice:not(:empty){padding:9px 0;color:var(--rose)}#progress{font-size:.87rem;margin-left:.35rem;color:var(--weak)}.mark{font:inherit;font-size:.93rem;font-weight:730;min-height:44px;background:#e2f0e8;color:#154936;border:1px solid #9fb7a8;border-radius:9px;padding:8px 10px;margin-top:10px;cursor:pointer}.mark:disabled{opacity:.55;cursor:default}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="cap">Family wish lists · Christmas 2026</div><h1>Christmas Gift Dashboard</h1>
+  <p>Open a gift to shop. Mark it purchased so everyone with the family link sees the update.</p>
+  <p class="small">Prices are a December 5, 2026 snapshot. Purchase checkmarks sync live.</p><div class="ornament" aria-hidden="true">✦</div>
+</div></header>
+<main class="wrap">
+  <div id="sync" role="status" class="sync">Loading the shared checklist…</div><div id="notice" role="status" aria-live="polite" class="notice"></div>
+  <fieldset><legend>Shop for</legend><div class="chips" id="kids">
+    <button type="button" data-kid="All" aria-pressed="true">All kids</button>
+  </div></fieldset>
+  <form class="filters" id="filters" role="search" aria-label="Filter gifts">
+    <label class="filter-search">Find a gift<input id="query" type="search" placeholder="Search by name, store or keyword"></label>
+    <label>Show<select id="mode"><option value="shop">Shopping list</option><option value="retailer">Matched retailer prices</option><option value="check">Needs a price or match check</option><option value="purchased">Already purchased</option><option value="skipped">Skipped</option><option value="all">All entries</option></select></label>
+    <label>Price limit<select id="cap"><option value="">Any price</option><option value="10">$10 or less</option><option value="20">$20 or less</option><option value="30">$30 or less</option><option value="50">$50 or less</option></select></label>
+    <label class="filter-sort">Sort by<select id="sort"><option value="list">Wishlist order</option><option value="low">Lowest price</option><option value="high">Highest price</option><option value="name">Gift name A–Z</option></select></label>
+  </form>
+  <details class="info"><summary>How to read the prices</summary><p><strong>Retailer price</strong> is the price on a matched listing when checked. <strong>Giftster saved price</strong> can be older and isn’t a live Amazon quote. An alternative, different variant, tracker price, or likely match is labeled. Tax, shipping and delivery weren’t verified. Filtering by price uses the comparison price shown, or the saved price if there’s no comparison.</p></details>
+  <div class="result-head"><div><strong id="count" role="status" aria-live="polite"></strong> <span id="progress"></span></div><button type="button" class="secondary" id="reset">Reset filters</button></div>
+  <section class="grid" id="results" aria-label="Gifts"></section>
+  <noscript>Open this file in a browser with JavaScript enabled to see the gift list.</noscript>
+</main>
+<script type="module" src="./app.js?v=1"></script>
+</body>
+</html>
