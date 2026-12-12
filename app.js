@@ -195,7 +195,54 @@ function makeCard(x){
  }
  return card;
 }
+function safeHref(href){if(!href)return null;try{return new URL(href).protocol==='https:'?href:null;}catch{return null;}}
+function makeRow(x){
+ const row=elem('div',null,'row');
+ row.append(elem('span',x.kid,'person'));
+ const preferred=x.skip?null:(x.locked?x.offer?.[2]:x.original||x.offer?.[2]);
+ const name=elem('div',null,'rname');
+ const link=anchor(x.name,preferred);if(link)name.append(link);else name.textContent=x.name;
+ if(x.skip)name.append(elem('span','Skipped','rtag'));
+ else if(x.added&&!x.purchased)name.append(elem('span','Added by family','rtag'));
+ row.append(name);
+ const price=elem('div',null,'rprice');
+ if(x.skip)price.textContent='';
+ else if(x.price!=null){price.append(document.createTextNode(money(x.price)));if(x.offer?.[0]==null)price.append(elem('small',x.added?'family price':'saved price'));}
+ else if(x.savedPrice!=null){price.append(document.createTextNode(money(x.savedPrice)));price.append(elem('small','saved price'));}
+ else price.append(elem('small','no price'));
+ row.append(price);
+ const href=x.skip?null:(safeHref(preferred)||safeHref(x.offer?.[2]));
+ if(href){
+  const a=elem('a',null,'rlink');a.href=href;a.target='_blank';a.rel='noopener noreferrer';
+  a.setAttribute('aria-label','Open store link: '+x.name);a.title='Open store link';
+  a.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+  row.append(a);
+ } else row.append(elem('span',null,'nolink'));
+ if(!x.skip){
+  const mark=elem('button',pending.has(x.id)?'Saving…':x.purchased?'Undo purchased':'Mark purchased','mark');
+  mark.type='button';mark.disabled=!connected||pending.has(x.id);
+  mark.setAttribute('aria-label',(x.purchased?'Undo purchased: ':'Mark purchased: ')+x.name);
+  mark.addEventListener('click',()=>setPurchased(x,!x.purchased));
+  row.append(mark);
+ } else row.append(elem('span',null,'nomark'));
+ return row;
+}
+function itemBox(list){
+ const box=elem('div',null,layout==='list'?'rows':'grid');
+ box.append(...list.map(layout==='list'?makeRow:makeCard));
+ return box;
+}
+function applyLayout(){
+ for(const v of ['cards','list'])byId('view-'+v).setAttribute('aria-pressed',String(layout===v));
+ ui.results.className=layout==='list'?'rows':'grid';
+}
+function setLayout(next){
+ layout=next;try{localStorage.setItem(VIEW_KEY,layout);}catch{}
+ applyLayout();render();
+}
 let tab='list';
+const VIEW_KEY='holiday-gift-checklist-view';
+let layout=(()=>{try{return localStorage.getItem(VIEW_KEY)==='list'?'list':'cards';}catch{return 'cards';}})();
 function inKid(x){return kid==='All'||x.kid===kid;}
 function renderPurchased(){
  const view=byId('purchased-view');
@@ -204,7 +251,7 @@ function renderPurchased(){
   const mine=bought.filter(x=>x.kid===name);
   const g=elem('section',null,'kid-group');
   const h=elem('h2',name);const n=elem('span',String(mine.length),'n');h.append(n);g.append(h);
-  if(mine.length){const grid=elem('div',null,'grid');grid.append(...mine.map(makeCard));g.append(grid);}
+  if(mine.length)g.append(itemBox(mine));
   else g.append(elem('p',loaded?'Nothing marked purchased for '+name+' yet.':'','empty'));
   return g;
  });
@@ -224,7 +271,8 @@ function setTab(next){
 function render(){
  const matches=getMatching({kid,mode:ui.mode.value,cap:ui.cap.value,sort:ui.sort.value,query:ui.query.value.trim()});
  ui.count.textContent=matches.length+' of '+items.length+' '+'entries';
- ui.results.replaceChildren(...(matches.length?matches.map(makeCard):[elem('p',loaded?'No gifts match those filters. Try a different search or reset the filters.':'Open the full family link to load gifts.','empty')]));
+ applyLayout();
+ ui.results.replaceChildren(...(matches.length?matches.map(layout==='list'?makeRow:makeCard):[elem('p',loaded?'No gifts match those filters. Try a different search or reset the filters.':'Open the full family link to load gifts.','empty')]));
  const p=items.filter(x=>!x.skip&&x.purchased).length;
  document.getElementById('progress').textContent=loaded?p+' marked purchased':'';
  byId('tab-list-count').textContent=loaded?String(items.filter(x=>!x.skip&&!x.purchased&&inKid(x)).length):'';
@@ -235,6 +283,8 @@ function choose(name){kid=name;document.querySelectorAll('[data-kid]').forEach(b
 byId('kids').addEventListener('click',e=>{const b=e.target.closest('button[data-kid]');if(b)choose(b.dataset.kid);});
 byId('new-gift').addEventListener('submit',addGift);
 byId('tab-list').addEventListener('click',()=>setTab('list'));
+byId('view-cards').addEventListener('click',()=>setLayout('cards'));
+byId('view-list').addEventListener('click',()=>setLayout('list'));
 byId('tab-purchased').addEventListener('click',()=>setTab('purchased'));
 document.querySelector('.tabs').addEventListener('keydown',e=>{
  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
