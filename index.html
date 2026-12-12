@@ -17,6 +17,7 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
 @media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{width:calc(100% - 26px)}.hero{padding:27px 0 25px}.hero .ornament{display:none}.filters{padding:12px;gap:9px}.filter-search{grid-column:1/-1}.filter-sort{grid-column:1/-1}.card h2{font-size:1.16rem}}
 .sync{background:#fff;padding:11px 13px;border:1px solid var(--rule);border-radius:12px;margin-bottom:10px;font-weight:650}.notice:not(:empty){padding:9px 0;color:var(--rose)}#progress{font-size:.87rem;margin-left:.35rem;color:var(--weak)}.mark{font:inherit;font-size:.93rem;font-weight:730;min-height:44px;background:#e2f0e8;color:#154936;border:1px solid #9fb7a8;border-radius:9px;padding:8px 10px;margin-top:10px;cursor:pointer}.mark:disabled{opacity:.55;cursor:default}
 .add-gift{margin:14px 0;background:#fff;border:1px solid var(--rule);border-radius:14px;padding:11px 14px}.add-gift summary{cursor:pointer;font-weight:750;color:var(--forest);padding:5px}.add-gift .filters{border:0;padding:0;margin:10px 0;grid-template-columns:1fr 2fr}.add-gift button{margin-top:0}.add-gift [hidden]{display:none}.add-gift .form-note{font-size:.875rem;color:var(--weak);margin:.1rem 0 .6rem}.add-gift button:disabled{opacity:.55}.card .tag.added{background:#e1edfa;color:#214768}@media(max-width:560px){.add-gift .filters{grid-template-columns:1fr}}
+.tabs{display:flex;gap:6px;margin:4px 0 14px;border-bottom:2px solid var(--rule)}.tabs button{font:inherit;font-weight:750;min-height:46px;padding:8px 18px;border:1px solid transparent;border-bottom:0;border-radius:12px 12px 0 0;background:transparent;color:var(--forest);cursor:pointer;margin-bottom:-2px}.tabs button[aria-selected=true]{background:#fff;border-color:var(--rule);border-bottom:2px solid #fff}.tabs button:hover{background:#f8fbf9}.tabs .n{display:inline-block;min-width:1.6em;margin-left:4px;padding:1px 7px;border-radius:30px;background:var(--soft);color:var(--forest);font-size:.85rem}.tabs button[aria-selected=true] .n{background:var(--forest);color:#fff}.kid-group{margin:0 0 22px}.kid-group>h2{font:700 1.45rem/1.2 Georgia,serif;color:var(--forest);margin:6px 0 10px;display:flex;gap:8px;align-items:baseline}.kid-group>h2 .n{font:750 .85rem system-ui,sans-serif;background:var(--soft);border-radius:30px;padding:2px 9px}[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -27,8 +28,12 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
 </div></header>
 <main class="wrap">
   <div id="sync" role="status" class="sync">Loading the shared checklist…</div><div id="notice" role="status" aria-live="polite" class="notice"></div>
-  <details class="add-gift" id="add-gift" hidden>
-    <summary>Add a gift</summary>
+  <div class="tabs" role="tablist" aria-label="Checklist views">
+    <button type="button" role="tab" id="tab-list" aria-controls="list-view" aria-selected="true">Gift list <span class="n" id="tab-list-count"></span></button>
+    <button type="button" role="tab" id="tab-purchased" aria-controls="purchased-view" aria-selected="false" tabindex="-1">Purchased <span class="n" id="tab-purchased-count"></span></button>
+  </div>
+  <details class="add-gift" id="add-gift" hidden open>
+    <summary>Add a new gift to the list</summary>
     <form id="new-gift">
       <div class="filters">
         <label>For<select id="new-recipient" required><option value="" disabled selected>Choose a child</option></select></label>
@@ -44,6 +49,7 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
   <fieldset><legend>Shop for</legend><div class="chips" id="kids">
     <button type="button" data-kid="All" aria-pressed="true">All kids</button>
   </div></fieldset>
+  <div id="list-view" role="tabpanel" aria-labelledby="tab-list">
   <form class="filters" id="filters" role="search" aria-label="Filter gifts">
     <label class="filter-search">Find a gift<input id="query" type="search" placeholder="Search by name, store or keyword"></label>
     <label>Show<select id="mode"><option value="shop">Shopping list</option><option value="retailer">Matched retailer prices</option><option value="check">Needs a price or match check</option><option value="purchased">Already purchased</option><option value="skipped">Skipped</option><option value="all">All entries</option></select></label>
@@ -53,8 +59,10 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
   <details class="info"><summary>How to read the prices</summary><p><strong>Retailer price</strong> is the price on a matched listing when checked. <strong>Giftster saved price</strong> can be older and isn’t a live Amazon quote. An alternative, different variant, tracker price, or likely match is labeled. Tax, shipping and delivery weren’t verified. Filtering by price uses the comparison price shown, or the saved price if there’s no comparison.</p></details>
   <div class="result-head"><div><strong id="count" role="status" aria-live="polite"></strong> <span id="progress"></span></div><button type="button" class="secondary" id="reset">Reset filters</button></div>
   <section class="grid" id="results" aria-label="Gifts"></section>
+  </div>
+  <section id="purchased-view" role="tabpanel" aria-labelledby="tab-purchased" aria-label="Purchased gifts" hidden></section>
   <noscript>Open this file in a browser with JavaScript enabled to see the gift list.</noscript>
 </main>
-<script type="module" src="./app.js?v=2"></script>
+<script type="module" src="./app.js?v=3"></script>
 </body>
 </html>

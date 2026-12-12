@@ -40,6 +40,7 @@ async function addGift(event){
    await firebaseAddDoc(additionsRef,{recipient,name,url,priceCents:price===''?null:Math.round(Number(price)*100),createdAt:stamp()});
    event.target.reset();
    byId('new-recipient').value=val;
+   setTab('list');
    ui.mode.value='shop';ui.cap.value='';ui.query.value='';choose(recipients[recipient]);
    feedback.textContent='Added '+name+' to '+recipients[recipient]+'’s list.';
  } catch {feedback.textContent='Could not add the gift. Check your connection and try again.';}
@@ -194,17 +195,51 @@ function makeCard(x){
  }
  return card;
 }
+let tab='list';
+function inKid(x){return kid==='All'||x.kid===kid;}
+function renderPurchased(){
+ const view=byId('purchased-view');
+ const bought=items.filter(x=>x.purchased&&inKid(x));
+ const groups=(kid==='All'?recipients:[kid]).map(name=>{
+  const mine=bought.filter(x=>x.kid===name);
+  const g=elem('section',null,'kid-group');
+  const h=elem('h2',name);const n=elem('span',String(mine.length),'n');h.append(n);g.append(h);
+  if(mine.length){const grid=elem('div',null,'grid');grid.append(...mine.map(makeCard));g.append(grid);}
+  else g.append(elem('p',loaded?'Nothing marked purchased for '+name+' yet.':'','empty'));
+  return g;
+ });
+ if(!loaded)view.replaceChildren(elem('p','Open the full family link to load gifts.','empty'));
+ else if(!bought.length&&kid==='All')view.replaceChildren(elem('p','No gifts are marked purchased yet. Use “Mark purchased” on a gift and it will show up here.','empty'));
+ else view.replaceChildren(...groups);
+}
+function setTab(next){
+ tab=next;
+ for(const [id,name] of [['tab-list','list'],['tab-purchased','purchased']]){
+  const b=byId(id);b.setAttribute('aria-selected',String(tab===name));b.tabIndex=tab===name?0:-1;
+ }
+ byId('list-view').hidden=tab!=='list';
+ byId('purchased-view').hidden=tab!=='purchased';
+ render();
+}
 function render(){
  const matches=getMatching({kid,mode:ui.mode.value,cap:ui.cap.value,sort:ui.sort.value,query:ui.query.value.trim()});
  ui.count.textContent=matches.length+' of '+items.length+' '+'entries';
  ui.results.replaceChildren(...(matches.length?matches.map(makeCard):[elem('p',loaded?'No gifts match those filters. Try a different search or reset the filters.':'Open the full family link to load gifts.','empty')]));
  const p=items.filter(x=>!x.skip&&x.purchased).length;
  document.getElementById('progress').textContent=loaded?p+' marked purchased':'';
-
+ byId('tab-list-count').textContent=loaded?String(items.filter(x=>!x.skip&&!x.purchased&&inKid(x)).length):'';
+ byId('tab-purchased-count').textContent=loaded?String(items.filter(x=>x.purchased&&inKid(x)).length):'';
+ if(tab==='purchased')renderPurchased();
 }
 function choose(name){kid=name;document.querySelectorAll('[data-kid]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kid===kid)));render();}
 byId('kids').addEventListener('click',e=>{const b=e.target.closest('button[data-kid]');if(b)choose(b.dataset.kid);});
 byId('new-gift').addEventListener('submit',addGift);
+byId('tab-list').addEventListener('click',()=>setTab('list'));
+byId('tab-purchased').addEventListener('click',()=>setTab('purchased'));
+document.querySelector('.tabs').addEventListener('keydown',e=>{
+ if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+ const next=tab==='list'?'purchased':'list';setTab(next);byId('tab-'+next).focus();
+});
 byId('filters').addEventListener('submit',e=>e.preventDefault());
 ui.query.addEventListener('input',render);
 [ui.mode,ui.cap,ui.sort].forEach(x=>x.addEventListener('change',render));
