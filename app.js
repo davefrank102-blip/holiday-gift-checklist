@@ -78,6 +78,7 @@ async function start(){
   recipients=[...new Set(originals.map(x=>x.kid))];
   for(const [index,name] of recipients.entries()){
     const choice=elem('option',name);choice.value=String(index);byId('new-recipient').append(choice);
+    const sk=elem('option',name);sk.value=name;byId('sheet-kid').append(sk);
     const b=elem('button',name);
     b.type='button';b.dataset.kid=name;b.setAttribute('aria-pressed','false');
     byId('kids').append(b);
@@ -261,11 +262,15 @@ function renderPurchased(){
 }
 function setTab(next){
  tab=next;
- for(const [id,name] of [['tab-list','list'],['tab-purchased','purchased']]){
+ for(const [id,name] of [['tab-list','list'],['tab-purchased','purchased'],['tab-sheet','sheet']]){
   const b=byId(id);b.setAttribute('aria-selected',String(tab===name));b.tabIndex=tab===name?0:-1;
  }
  byId('list-view').hidden=tab!=='list';
  byId('purchased-view').hidden=tab!=='purchased';
+ byId('sheet-view').hidden=tab!=='sheet';
+ byId('kids').closest('fieldset').hidden=tab==='sheet';
+ document.querySelector('.viewtoggle').hidden=tab==='sheet';
+ document.querySelector('main.wrap').classList.toggle('wide',tab==='sheet');
  render();
 }
 function render(){
@@ -277,7 +282,9 @@ function render(){
  document.getElementById('progress').textContent=loaded?p+' marked purchased':'';
  byId('tab-list-count').textContent=loaded?String(items.filter(x=>!x.skip&&!x.purchased&&inKid(x)).length):'';
  byId('tab-purchased-count').textContent=loaded?String(items.filter(x=>x.purchased&&inKid(x)).length):'';
+ byId('tab-sheet-count').textContent=loaded?String(items.length):'';
  if(tab==='purchased')renderPurchased();
+ if(tab==='sheet')renderSheet();
 }
 function choose(name){kid=name;document.querySelectorAll('[data-kid]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kid===kid)));render();}
 byId('kids').addEventListener('click',e=>{const b=e.target.closest('button[data-kid]');if(b)choose(b.dataset.kid);});
@@ -286,14 +293,132 @@ byId('tab-list').addEventListener('click',()=>setTab('list'));
 byId('view-cards').addEventListener('click',()=>setLayout('cards'));
 byId('view-list').addEventListener('click',()=>setLayout('list'));
 byId('tab-purchased').addEventListener('click',()=>setTab('purchased'));
+byId('tab-sheet').addEventListener('click',()=>setTab('sheet'));
 document.querySelector('.tabs').addEventListener('keydown',e=>{
  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
- const next=tab==='list'?'purchased':'list';setTab(next);byId('tab-'+next).focus();
+ const order=['list','purchased','sheet'];const i=order.indexOf(tab);
+ const next=order[(i+(e.key==='ArrowRight'?1:order.length-1))%order.length];setTab(next);byId('tab-'+next).focus();
 });
 byId('filters').addEventListener('submit',e=>e.preventDefault());
 ui.query.addEventListener('input',render);
 [ui.mode,ui.cap,ui.sort].forEach(x=>x.addEventListener('change',render));
 byId('reset').addEventListener('click',()=>{byId('filters').reset();choose('All');});
 render();
+
+// ---- Spreadsheet view: all kids in one table ----
+const sheetCols=[
+ {key:'kid',label:'Kid',get:x=>x.kid},
+ {key:'gift',label:'Gift',get:x=>x.name,cls:'gift'},
+ {key:'status',label:'Status',get:x=>x.skip?'Skipped':x.purchased?'Purchased':'Wanted'},
+ {key:'price',label:'Price',num:true,get:x=>x.skip?null:(x.price??x.savedPrice??null)},
+ {key:'pricetype',label:'Price type',get:x=>{
+   if(x.skip)return '';
+   if(x.added)return x.price!==null?'Family-entered':'';
+   if(x.offer?.[0]!=null)return x.offer[3]||'Retailer price';
+   if((x.savedPrice??null)!==null)return 'Giftster saved price';
+   return '';
+ }},
+ {key:'store',label:'Store',get:x=>x.added?(safeHref(x.original)?new URL(x.original).hostname.replace(/^www\./,''):''):(x.offer?.[1]||(safeHref(x.original)&&x.original.includes('amazon.com')?'Amazon':''))},
+ {key:'link',label:'Link',get:x=>x.skip?null:(safeHref(x.locked?x.offer?.[2]:x.original||x.offer?.[2])||safeHref(x.offer?.[2]))},
+ {key:'saved',label:'Saved price',num:true,get:x=>x.savedPrice??null},
+ {key:'notes',label:'Notes',cls:'notes',get:x=>[String(x.note||'').replace(/^Purchased(?:;\s*)?/,'').trim(),x.offer?.[4],x.needs?'Needs a choice':''].filter(Boolean).join(' ')},
+ {key:'source',label:'Source',get:x=>x.added?'Added by family':'Wish list'},
+ {key:'action',label:'Purchased?',sort:false,get:x=>x.purchased?1:0}
+];
+let sheetSort={key:null,dir:1};
+function sheetStatus(x){return x.skip?'skipped':x.purchased?'purchased':'wanted';}
+function renderSheet(){
+ const table=byId('sheet-table');
+ if(!loaded){
+  table.replaceChildren();byId('sheet-count').textContent='';byId('sheet-totals').textContent='';
+  if(!byId('sheet-empty')){const p=elem('p','Open the full family link to load gifts.','empty');p.id='sheet-empty';byId('sheet-view').append(p);}
+  return;
+ }
+ byId('sheet-empty')?.remove();
+ const fk=byId('sheet-kid').value, fs=byId('sheet-status').value;
+ const words=byId('sheet-query').value.toLocaleLowerCase().replace(/[’']/g,'').split(/\s+/).filter(Boolean);
+ let rows=items.filter(x=>{
+  if(fk!=='All'&&x.kid!==fk)return false;
+  if(fs!=='all'&&sheetStatus(x)!==fs)return false;
+  const hay=[x.kid,x.name,x.note,x.offer?.[1],x.offer?.[4],x.sku].join(' ').toLocaleLowerCase().replace(/[’']/g,'');
+  return words.every(w=>hay.includes(w));
+ });
+ const col=sheetCols.find(c=>c.key===sheetSort.key);
+ if(col){
+  rows=rows.map((x,i)=>[x,i]).sort((a,b)=>{
+   const va=col.get(a[0]), vb=col.get(b[0]);
+   const ea=va===null||va===undefined||va==='', eb=vb===null||vb===undefined||vb==='';
+   if(ea||eb)return ea&&eb?a[1]-b[1]:ea?1:-1;
+   const c=col.num?va-vb:String(va).localeCompare(String(vb),undefined,{numeric:true,sensitivity:'base'});
+   return c?c*sheetSort.dir:a[1]-b[1];
+  }).map(p=>p[0]);
+ } else {
+  const order=n=>{const i=recipients.indexOf(n);return i<0?99:i;};
+  rows=rows.map((x,i)=>[x,i]).sort((a,b)=>order(a[0].kid)-order(b[0].kid)||a[1]-b[1]).map(p=>p[0]);
+ }
+ const thead=elem('thead'), hr=elem('tr');
+ const corner=elem('th','#','rownum');corner.scope='col';hr.append(corner);
+ for(const c of sheetCols){
+  const th=elem('th',null,c.num?'num':null);th.scope='col';
+  if(c.sort===false){th.textContent=c.label;}
+  else{
+   const active=sheetSort.key===c.key;
+   th.setAttribute('aria-sort',active?(sheetSort.dir===1?'ascending':'descending'):'none');
+   th.dataset.col=c.key;
+   const b=elem('button');b.type='button';
+   b.append(document.createTextNode(c.label),elem('span',active?(sheetSort.dir===1?' ▲':' ▼'):'','arrow'));
+   b.setAttribute('aria-label','Sort by '+c.label+(active?(sheetSort.dir===1?', currently ascending':', currently descending'):''));
+   b.addEventListener('click',()=>{
+    if(sheetSort.key===c.key){if(sheetSort.dir===1)sheetSort.dir=-1;else sheetSort={key:null,dir:1};}
+    else sheetSort={key:c.key,dir:1};
+    renderSheet();
+    byId('sheet-table').querySelector('th[data-col="'+c.key+'"] button')?.focus({preventScroll:true});
+   });
+   th.append(b);
+  }
+  hr.append(th);
+ }
+ thead.append(hr);
+ const tbody=elem('tbody');
+ rows.forEach((x,i)=>{
+  const tr=elem('tr',null,x.purchased?'bought':null);
+  tr.append(elem('td',String(i+1),'rownum'));
+  for(const c of sheetCols){
+   const td=elem('td',null,[c.cls,c.num?'num':null].filter(Boolean).join(' ')||null);
+   const v=c.get(x);
+   if(c.key==='status'){td.append(elem('span',v,'st '+sheetStatus(x)));}
+   else if(c.key==='gift'){
+    const href=x.skip?null:(safeHref(x.locked?x.offer?.[2]:x.original||x.offer?.[2]));
+    const a=anchor(x.name,href);if(a)td.append(a);else td.textContent=x.name;
+   }
+   else if(c.key==='link'){
+    const a=anchor('Open',v);if(a){a.setAttribute('aria-label','Open store link: '+x.name);td.append(a);}
+   }
+   else if(c.key==='action'){
+    if(!x.skip){
+     const mark=elem('button',pending.has(x.id)?'Saving…':x.purchased?'Undo purchased':'Mark purchased','mark');
+     mark.type='button';mark.disabled=!connected||pending.has(x.id);
+     mark.setAttribute('aria-label',(x.purchased?'Undo purchased: ':'Mark purchased: ')+x.name);
+     mark.addEventListener('click',()=>setPurchased(x,!x.purchased));
+     td.append(mark);
+    }
+   }
+   else if(c.num)td.textContent=v===null||v===undefined?'':money(v);
+   else td.textContent=v??'';
+   tr.append(td);
+  }
+  tbody.append(tr);
+ });
+ if(!rows.length){
+  const tr=elem('tr'), td=elem('td','No gifts match those filters.','empty');td.colSpan=sheetCols.length+1;tr.append(td);tbody.append(tr);
+ }
+ table.replaceChildren(thead,tbody);
+ byId('sheet-count').textContent=rows.length+' of '+items.length+' entries';
+ const sum=list=>list.reduce((t,x)=>t+(x.skip?0:(x.price??x.savedPrice??0)),0);
+ const bought=rows.filter(x=>x.purchased), wanted=rows.filter(x=>!x.purchased&&!x.skip);
+ byId('sheet-totals').textContent=rows.length?'Wanted: '+wanted.length+' ('+money(sum(wanted))+') · Purchased: '+bought.length+' ('+money(sum(bought))+')'+(rows.some(x=>x.skip)?' · Skipped: '+rows.filter(x=>x.skip).length:''):'';
+}
+['sheet-kid','sheet-status'].forEach(id=>byId(id).addEventListener('change',renderSheet));
+byId('sheet-query').addEventListener('input',renderSheet);
 
 start();
