@@ -2,6 +2,14 @@ import { firebaseConfig } from './firebase-config.js';
 const pending=new Set();
 let connected=false, loaded=false, purchaseRef=null, additionsRef=null, firebaseSetDoc=null, firebaseAddDoc=null, makeDoc=null, stamp=null;
 let originals=[], additions=[], recipients=[], overrides=new Map(), purchaseReady=false, addReady=false, savingNew=false;
+const SHARED=3, SHARED_LABEL='Shared';
+function sharedNames(x){return (x.sharedWith||[]).map(i=>recipients[i]).filter(Boolean);}
+function kidLabel(x){
+ if(!x.shared)return x.kid;
+ const names=sharedNames(x);
+ return 'Shared ('+names.map(n=>n[0]).join(', ')+')';
+}
+function sharedFor(x){const names=sharedNames(x);return names.length>=recipients.length?'For all kids: '+names.join(', '):'For '+names.join(' and ');}
 function reconcile(){
  items=[...originals,...additions];
  for(const x of items)x.purchased=overrides.get(x.id)??x.initiallyPurchased;
@@ -13,8 +21,11 @@ function reconcile(){
 function normalizeAdded(d){
  const v=d.data();
  const price=Number.isInteger(v.priceCents)?v.priceCents/100:null;
- return {id:d.id,kid:recipients[v.recipient],name:v.name,sku:'',savedPrice:null,note:'',offer:null,skip:false,
+ const shared=v.recipient===SHARED;
+ const withIdx=shared?(Array.isArray(v.sharedWith)?[...new Set(v.sharedWith.filter(i=>Number.isInteger(i)&&recipients[i]))].sort((a,b)=>a-b):recipients.map((_,i)=>i)):null;
+ return {id:d.id,kid:shared?SHARED_LABEL:recipients[v.recipient],name:v.name,sku:'',savedPrice:null,note:'',offer:null,skip:false,
    initiallyPurchased:false,purchased:false,needs:false,original:v.url||null,locked:false,price,added:true,
+   shared,sharedWith:shared?(withIdx.length?withIdx:recipients.map((_,i)=>i)):null,
    time:v.createdAt?.toMillis?.()??0};
 }
 async function addGift(event){
@@ -23,10 +34,16 @@ async function addGift(event){
  const name=byId('new-name').value.trim();
  const val=byId('new-recipient').value;
  const recipient=Number(val);
+ const isShared=val==='shared';
  const price=byId('new-price').value;
  const feedback=byId('add-feedback');
  const entry=byId('new-link').value.trim();
- if(!name||val===''||!recipients[recipient]){feedback.textContent='Choose a child and enter a gift name.';return;}
+ if(!name||val===''||(!isShared&&!recipients[recipient])){feedback.textContent='Choose a child or Shared, and enter a gift name.';return;}
+ let sharedWith=[];
+ if(isShared){
+  sharedWith=[...byId('shared-with').querySelectorAll('input:checked')].map(c=>Number(c.value)).sort((a,b)=>a-b);
+  if(sharedWith.length<2){feedback.textContent='A shared gift is for at least two kids. Pick two or three, or choose one child instead.';return;}
+ }
  let url='';
  if(entry){
   try{const u=new URL(entry);if(u.protocol!=='https:'||u.username||u.password||u.href.length>1000)throw Error();url=u.href;}
@@ -37,12 +54,15 @@ async function addGift(event){
  }
  savingNew=true;feedback.textContent='Saving…';reconcile();
  try {
-   await firebaseAddDoc(additionsRef,{recipient,name,url,priceCents:price===''?null:Math.round(Number(price)*100),createdAt:stamp()});
+   const data={recipient:isShared?SHARED:recipient,name,url,priceCents:price===''?null:Math.round(Number(price)*100),createdAt:stamp()};
+   if(isShared)data.sharedWith=sharedWith;
+   await firebaseAddDoc(additionsRef,data);
    event.target.reset();
    byId('new-recipient').value=val;
+   updateSharedPicker();
    setTab('list');
-   ui.mode.value='shop';ui.cap.value='';ui.query.value='';choose(recipients[recipient]);
-   feedback.textContent='Added '+name+' to '+recipients[recipient]+'’s list.';
+   ui.mode.value='shop';ui.cap.value='';ui.query.value='';choose(isShared?SHARED_LABEL:recipients[recipient]);
+   feedback.textContent=isShared?'Added '+name+' as a shared gift for '+sharedWith.map(i=>recipients[i]).join(', ')+'.':'Added '+name+' to '+recipients[recipient]+'’s list.';
  } catch {feedback.textContent='Could not add the gift. Check your connection and try again.';}
  finally {savingNew=false;reconcile();}
 }
@@ -82,6 +102,16 @@ async function start(){
     const b=elem('button',name);
     b.type='button';b.dataset.kid=name;b.setAttribute('aria-pressed','false');
     byId('kids').append(b);
+  }
+  {
+    const choice=elem('option','Shared (more than one kid)');choice.value='shared';byId('new-recipient').append(choice);
+    const sk=elem('option',SHARED_LABEL);sk.value=SHARED_LABEL;byId('sheet-kid').append(sk);
+    const b=elem('button',SHARED_LABEL);b.type='button';b.dataset.kid=SHARED_LABEL;b.setAttribute('aria-pressed','false');byId('kids').append(b);
+    const box=byId('shared-with');
+    for(const [index,name] of recipients.entries()){
+      const lab=elem('label',null,'shared-kid');const c=elem('input');c.type='checkbox';c.value=String(index);c.checked=true;
+      lab.append(c,document.createTextNode(' '+name));box.append(lab);
+    }
   }
   loaded=true;items=originals.slice();
   purchaseRef=collection(board,'purchases'); additionsRef=collection(board,'additions');
@@ -157,7 +187,7 @@ function anchor(label,href,cls){
 }
 function makeCard(x){
  const card=elem('article',null,'card');
- const meta=elem('div',null,'meta');meta.append(elem('span',x.kid,'person'));
+ const meta=elem('div',null,'meta');meta.append(elem('span',kidLabel(x),x.shared?'person shared':'person'));
  const type=x.skip?'Skipped':x.purchased?'Purchased':x.added?'Added by family':x.offer?.[3]??(x.needs?'Needs a choice':x.savedPrice!==null?'Saved price only':'Price not verified');
  meta.append(elem('span',type,'tag '+(x.skip?'skip':x.locked?'exact':x.added?'added':x.offer?'other':'')));
  card.append(meta);
@@ -176,6 +206,7 @@ function makeCard(x){
   card.append(elem('p','No verified price','seller'));
  }
  if(x.savedPrice!=null&&(x.offer?.[0]!=null||x.purchased))card.append(elem('p','Giftster saved price: '+money(x.savedPrice),'baseline'));
+ if(x.shared)card.append(elem('p',sharedFor(x),'shared-for'));
  const notes=[x.note.replace(/^Purchased(?:;\s*)?/,'').trim(),x.offer?.[4]].filter(Boolean).join(' ');if(notes)card.append(elem('p',notes,'note'));
  if(!x.skip){
   const actions=elem('div',null,'actions');
@@ -199,12 +230,13 @@ function makeCard(x){
 function safeHref(href){if(!href)return null;try{return new URL(href).protocol==='https:'?href:null;}catch{return null;}}
 function makeRow(x){
  const row=elem('div',null,'row');
- row.append(elem('span',x.kid,'person'));
+ row.append(elem('span',kidLabel(x),x.shared?'person shared':'person'));
  const preferred=x.skip?null:(x.locked?x.offer?.[2]:x.original||x.offer?.[2]);
  const name=elem('div',null,'rname');
  const link=anchor(x.name,preferred);if(link)name.append(link);else name.textContent=x.name;
  if(x.skip)name.append(elem('span','Skipped','rtag'));
  else if(x.added&&!x.purchased)name.append(elem('span','Added by family','rtag'));
+ if(x.shared)name.append(elem('span',sharedFor(x),'rtag'));
  row.append(name);
  const price=elem('div',null,'rprice');
  if(x.skip)price.textContent='';
@@ -248,16 +280,24 @@ function inKid(x){return kid==='All'||x.kid===kid;}
 function renderPurchased(){
  const view=byId('purchased-view');
  const bought=items.filter(x=>x.purchased&&inKid(x));
- const groups=(kid==='All'?recipients:[kid]).map(name=>{
-  const mine=bought.filter(x=>x.kid===name);
+ const groups=(kid==='All'?recipients:kid===SHARED_LABEL?[]:[kid]).map(name=>{
+  const mine=bought.filter(x=>x.kid===name&&!x.shared);
   const g=elem('section',null,'kid-group');
   const h=elem('h2',name);const n=elem('span',String(mine.length),'n');h.append(n);g.append(h);
   if(mine.length)g.append(itemBox(mine));
   else g.append(elem('p',loaded?'Nothing marked purchased for '+name+' yet.':'','empty'));
   return g;
  });
+ if(kid==='All'||kid===SHARED_LABEL){
+  const mine=bought.filter(x=>x.shared);
+  const g=elem('section',null,'kid-group shared-group');
+  const h=elem('h2','Shared gifts');const n=elem('span',String(mine.length),'n');h.append(n);g.append(h);
+  if(mine.length)g.append(itemBox(mine));
+  else g.append(elem('p','No shared gifts marked purchased yet.','empty'));
+  groups.push(g);
+ }
  if(!loaded)view.replaceChildren(elem('p','Open the full family link to load gifts.','empty'));
- else if(!bought.length&&kid==='All')view.replaceChildren(elem('p','No gifts are marked purchased yet. Use “Mark purchased” on a gift and it will show up here.','empty'));
+ else if(!bought.length&&(kid==='All'||kid===SHARED_LABEL))view.replaceChildren(elem('p','No gifts are marked purchased yet. Use “Mark purchased” on a gift and it will show up here.','empty'));
  else view.replaceChildren(...groups);
 }
 function setTab(next){
@@ -277,7 +317,17 @@ function render(){
  const matches=getMatching({kid,mode:ui.mode.value,cap:ui.cap.value,sort:ui.sort.value,query:ui.query.value.trim()});
  ui.count.textContent=matches.length+' of '+items.length+' '+'entries';
  applyLayout();
- ui.results.replaceChildren(...(matches.length?matches.map(layout==='list'?makeRow:makeCard):[elem('p',loaded?'No gifts match those filters. Try a different search or reset the filters.':'Open the full family link to load gifts.','empty')]));
+ if(!matches.length)ui.results.replaceChildren(elem('p',loaded?'No gifts match those filters. Try a different search or reset the filters.':'Open the full family link to load gifts.','empty'));
+ else if(kid==='All'&&matches.some(x=>x.shared)){
+  const own=matches.filter(x=>!x.shared), sharedOnes=matches.filter(x=>x.shared);
+  const parts=[];
+  if(own.length)parts.push(itemBox(own));
+  const g=elem('section',null,'kid-group shared-group');
+  const h=elem('h2','Shared gifts');const n=elem('span',String(sharedOnes.length),'n');h.append(n);g.append(h);
+  g.append(itemBox(sharedOnes));parts.push(g);
+  ui.results.className='sections';
+  ui.results.replaceChildren(...parts);
+ } else ui.results.replaceChildren(...matches.map(layout==='list'?makeRow:makeCard));
  const p=items.filter(x=>!x.skip&&x.purchased).length;
  document.getElementById('progress').textContent=loaded?p+' marked purchased':'';
  byId('tab-list-count').textContent=loaded?String(items.filter(x=>!x.skip&&!x.purchased&&inKid(x)).length):'';
@@ -307,7 +357,7 @@ render();
 
 // ---- Spreadsheet view: all kids in one table ----
 const sheetCols=[
- {key:'kid',label:'Kid',get:x=>x.kid},
+ {key:'kid',label:'Kid',get:x=>kidLabel(x)},
  {key:'gift',label:'Gift',get:x=>x.name,cls:'gift'},
  {key:'status',label:'Status',get:x=>x.skip?'Skipped':x.purchased?'Purchased':'Wanted'},
  {key:'price',label:'Price',num:true,get:x=>x.skip?null:(x.price??x.savedPrice??null)},
@@ -340,7 +390,7 @@ function renderSheet(){
  let rows=items.filter(x=>{
   if(fk!=='All'&&x.kid!==fk)return false;
   if(fs!=='all'&&sheetStatus(x)!==fs)return false;
-  const hay=[x.kid,x.name,x.note,x.offer?.[1],x.offer?.[4],x.sku].join(' ').toLocaleLowerCase().replace(/[’']/g,'');
+  const hay=[x.kid,x.shared?sharedFor(x):'',x.name,x.note,x.offer?.[1],x.offer?.[4],x.sku].join(' ').toLocaleLowerCase().replace(/[’']/g,'');
   return words.every(w=>hay.includes(w));
  });
  const col=sheetCols.find(c=>c.key===sheetSort.key);
@@ -353,7 +403,7 @@ function renderSheet(){
    return c?c*sheetSort.dir:a[1]-b[1];
   }).map(p=>p[0]);
  } else {
-  const order=n=>{const i=recipients.indexOf(n);return i<0?99:i;};
+  const order=n=>{const i=recipients.indexOf(n);return i<0?(n===SHARED_LABEL?recipients.length:99):i;};
   rows=rows.map((x,i)=>[x,i]).sort((a,b)=>order(a[0].kid)-order(b[0].kid)||a[1]-b[1]).map(p=>p[0]);
  }
  const thead=elem('thead'), hr=elem('tr');
@@ -386,6 +436,7 @@ function renderSheet(){
   for(const c of sheetCols){
    const td=elem('td',null,[c.cls,c.num?'num':null].filter(Boolean).join(' ')||null);
    const v=c.get(x);
+   if(c.key==='kid' && x.shared){td.append(document.createTextNode(v));td.title=sharedFor(x);}
    if(c.key==='status'){td.append(elem('span',v,'st '+sheetStatus(x)));}
    else if(c.key==='gift'){
     const href=x.skip?null:(safeHref(x.locked?x.offer?.[2]:x.original||x.offer?.[2]));
@@ -422,3 +473,10 @@ function renderSheet(){
 byId('sheet-query').addEventListener('input',renderSheet);
 
 start();
+
+function updateSharedPicker(){
+ const on=byId('new-recipient').value==='shared';
+ byId('shared-picker').hidden=!on;
+}
+byId('new-recipient').addEventListener('change',updateSharedPicker);
+byId('new-gift').addEventListener('reset',()=>setTimeout(updateSharedPicker,0));

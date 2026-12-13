@@ -15,11 +15,19 @@ service cloud.firestore {
         && giftId.matches(get(boardPath(id)).data.allowedGiftPattern))
         || isAdded(id, giftId);
     }
+    function validSharedWith(w) {
+      return w is list && w.size() >= 2 && w.size() <= 3
+        && w[0] is int && w[0] >= 0 && w[0] <= 2
+        && w[1] is int && w[1] >= 0 && w[1] <= 2
+        && w[0] != w[1]
+        && (w.size() == 2 || (w[2] is int && w[2] >= 0 && w[2] <= 2 && w[2] != w[0] && w[2] != w[1]));
+    }
     function validAddition(d) {
       return d.keys().hasAll(['name','recipient','url','priceCents','createdAt'])
-        && d.keys().hasOnly(['name','recipient','url','priceCents','createdAt'])
+        && d.keys().hasOnly(['name','recipient','url','priceCents','createdAt','sharedWith'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 100
-        && d.recipient is int && d.recipient >= 0 && d.recipient <= 2
+        && d.recipient is int && d.recipient >= 0 && d.recipient <= 3
+        && (!d.keys().hasAny(['sharedWith']) || (d.recipient == 3 && validSharedWith(d.sharedWith)))
         && d.url is string && d.url.size() <= 1000
         && (d.url == '' || d.url.matches('^https://[^/@?# ]+([/?#].*)?$'))
         && (d.priceCents == null || (d.priceCents is int && d.priceCents >= 0 && d.priceCents <= 1000000))

@@ -46,6 +46,8 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
 @media(max-width:560px){.tabs button{padding:8px 11px;font-size:.92rem}.sheet{font-size:.8rem}.sheet td.gift{min-width:140px;max-width:220px}.sheet td.notes{min-width:120px;max-width:220px}.sheet-scroll{max-height:70vh}}
 .wrap.wide{width:min(1500px,100% - 36px)}
 @media(max-width:560px){.wrap.wide{width:calc(100% - 16px)}}
+.shared-picker{grid-column:1/-1;border:1px solid var(--rule);border-radius:10px;padding:8px 12px 6px}.shared-picker legend{font-size:.9rem}.shared-kids{display:flex;flex-wrap:wrap;gap:8px 18px}.shared-kid{display:inline-flex;align-items:center;gap:6px;font-weight:650;min-height:36px;cursor:pointer}.shared-kid input{width:18px!important;min-height:18px!important;height:18px;margin:0;accent-color:var(--forest)}.shared-picker .form-note{margin:.2rem 0}
+.person.shared{background:#ece7f6;color:#4a3678}.shared-for{font-size:.86rem;color:#4a3678;font-weight:650;margin:4px 0 0}.sections{display:flex;flex-direction:column;gap:8px}.sections>.kid-group{margin-top:10px}
 </style>
 </head>
 <body>
@@ -72,6 +74,7 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
     <form id="new-gift">
       <div class="filters">
         <label>For<select id="new-recipient" required><option value="" disabled selected>Choose a child</option></select></label>
+        <fieldset class="shared-picker" id="shared-picker" hidden><legend>Shared with</legend><div class="shared-kids" id="shared-with"></div><p class="form-note">Pick at least two. All three are selected by default.</p></fieldset>
         <label>Gift name<input id="new-name" required maxlength="100" placeholder="e.g., Watercolor set"></label>
         <label>Price (optional)<input id="new-price" type="number" min="0" max="10000" step=".01" inputmode="decimal" placeholder="0.00"></label>
         <label>Store link (optional)<input id="new-link" type="url" maxlength="1000" placeholder="https://"></label>
@@ -109,6 +112,6 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
   </section>
   <noscript>Open this file in a browser with JavaScript enabled to see the gift list.</noscript>
 </main>
-<script type="module" src="./app.js?v=5"></script>
+<script type="module" src="./app.js?v=6"></script>
 </body>
 </html>
