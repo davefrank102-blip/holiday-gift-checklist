@@ -303,6 +303,19 @@ function renderPurchased(){
 
 const sizeLabels=['','Small','Medium','Large'];
 const costRules=[
+ [/\b(?:2|two)\s+.*sweatshirts\b/i,55],
+ [/\b(sweatsuit|tracksuit|sweat set)\b/i,45],
+ [/\b(learning laptop|toy laptop)\b/i,40],
+ [/\b(keyboard)\b/i,90],
+ [/\b(sheets|bedding|comforter|duvet)\b/i,45],
+ [/\b(pjs|pajamas)\b.*\brobe\b/i,40],
+ [/\b(sticker maker)\b/i,25],
+ [/\b(be\s*dazzl\w*|jewel craft|rhinestone kit)\b/i,18],
+ [/\b(underwear|makeup bag|trucker hat|baseball cap)\b/i,18],
+ [/\b(body spray|body mist)\b/i,28],
+ [/\b(barbie|fashion doll)\b/i,22],
+ [/\b(pass the pigs|card set)\b/i,15],
+ [/\b(catchphrase|party game)\b/i,22],
  [/\b(laptop|chromebook|ipad|macbook|iphone|smartphone|cell phone|gaming console|nintendo switch)\b/i,200],
  [/\b(keyboard piano|piano keyboard|electronic keyboard|bike|bicycle|trampoline|scooter|dollhouse|vanity|desk)\b/i,90],
  [/\b(airpods|wireless earbuds|headphones|ice skates|roller skates|instant camera|boots|sneakers)\b/i,55],
@@ -323,8 +336,8 @@ function scoreValue(x){
  else if(valid(x.offer?.[0])){cost=Number(x.offer[0]);source='Comparable listing estimate';guessed=true;}
  else {cost=costRules.find(([pattern])=>pattern.test(name))?.[1]??25;source='Rough category estimate';guessed=true;}
  const size=/\b(digital|download|gift card|gift certificate|giftcard|cash|subscription|tickets|experience)\b/i.test(name)?0
-   :/\b(bike|bicycle|trampoline|keyboard piano|piano keyboard|electronic keyboard|scooter|dollhouse|desk|vanity|floor lamp|ride on|bean bag|large plush|giant)\b/i.test(name)?3
-   :/\b(book|uno|cards|stickers|lip balm|keychain|hair clips|necklace|earrings|socks|bracelet|nail polish|phone case|earbuds|mascara|passport holder)\b/i.test(name)?1:2;
+   :/\b(bike|bicycle|trampoline|keyboard piano|piano keyboard|electronic keyboard|keyboard|scooter|dollhouse|desk|vanity|bedding|comforter|sheets|floor lamp|ride on|bean bag|large plush|giant)\b/i.test(name)?3
+   :/\b(book|uno|cards|stickers|lip balm|keychain|hair clips|necklace|earrings|socks|bracelet|nail polish|phone case|earbuds|mascara|passport holder|underwear|card set|pass the pigs)\b/i.test(name)?1:2;
  return {cost,size,source,guessed};
 }
 function scoreData(all,kids,includeWishlist){
