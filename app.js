@@ -1,5 +1,6 @@
 import { firebaseConfig } from './firebase-config.js';
 const pending=new Set();
+let editsRef, editsReady=false, itemEdits=new Map(), editing=null, savingEdit=false;
 let connected=false, loaded=false, purchaseRef=null, additionsRef=null, firebaseSetDoc=null, firebaseAddDoc=null, makeDoc=null, stamp=null;
 let originals=[], additions=[], recipients=[], overrides=new Map(), purchaseReady=false, addReady=false, savingNew=false;
 const SHARED=3, SHARED_LABEL='Shared';
@@ -11,8 +12,7 @@ function kidLabel(x){
 }
 function sharedFor(x){const names=sharedNames(x);return names.length>=recipients.length?'For all kids: '+names.join(', '):'For '+names.join(' and ');}
 function reconcile(){
- items=[...originals,...additions];
- for(const x of items)x.purchased=overrides.get(x.id)??x.initiallyPurchased;
+ items=[...originals,...additions].map(applyItemEdit);
  connected=purchaseReady&&navigator.onLine;
  sync.textContent=connected?'Live checklist · changes sync for everyone with the link.':'Waiting for a connection · purchase buttons are paused.';
  byId('save-gift').disabled=!addReady||!navigator.onLine||savingNew;
@@ -114,7 +114,7 @@ async function start(){
     }
   }
   loaded=true;items=originals.slice();
-  purchaseRef=collection(board,'purchases'); additionsRef=collection(board,'additions');
+  purchaseRef=collection(board,'purchases'); additionsRef=collection(board,'additions');editsRef=collection(board,'edits');
   firebaseSetDoc=setDoc;firebaseAddDoc=addDoc;makeDoc=doc;stamp=serverTimestamp;
   sync.textContent='Connecting to live purchase updates…';render();
   onSnapshot(purchaseRef,{includeMetadataChanges:true},status=>{
@@ -133,6 +133,9 @@ async function start(){
     addReady=false;reconcile();
     byId('add-feedback').textContent='Could not connect to shared gifts. Reload to try again.';
   });
+  onSnapshot(editsRef,{includeMetadataChanges:true},s=>{
+    itemEdits=new Map(s.docs.map(d=>[d.id,d.data()]));editsReady=!s.metadata.fromCache;reconcile();
+  },()=>{editsReady=false;reconcile();});
   window.addEventListener('offline',()=>{reconcile();sync.textContent='Offline · shared editing is paused.';});
   window.addEventListener('online',()=>{if(!connected)location.reload();});
  } catch(e){
@@ -193,7 +196,9 @@ function makeCard(x){
  card.append(meta);
  const preferred=x.skip?null:(x.locked?x.offer?.[2]:x.original||x.offer?.[2]);
  const title=elem('h2'); const titleLink=anchor(x.name,preferred); if(titleLink)title.append(titleLink); else title.textContent=x.name;card.append(title);
- if(x.offer?.[0]!=null){
+ if(x.overridePrice!=null){
+  card.append(elem('div',money(x.overridePrice),'price'),elem('p','Family-entered price','seller'));
+ }else if(x.offer?.[0]!=null){
   card.append(elem('div',money(x.offer[0]),'price'));
   card.append(elem('p',x.offer[1],'seller'));
  }else if(x.added&&x.price!==null){
@@ -240,7 +245,7 @@ function makeRow(x){
  row.append(name);
  const price=elem('div',null,'rprice');
  if(x.skip)price.textContent='';
- else if(x.price!=null){price.append(document.createTextNode(money(x.price)));if(x.offer?.[0]==null)price.append(elem('small',x.added?'family price':'saved price'));}
+ else if(x.price!=null){price.append(document.createTextNode(money(x.price)));if(x.overridePrice!=null||x.offer?.[0]==null)price.append(elem('small',x.added||x.overridePrice!=null?'family price':'saved price'));}
  else if(x.savedPrice!=null){price.append(document.createTextNode(money(x.savedPrice)));price.append(elem('small','saved price'));}
  else price.append(elem('small','no price'));
  row.append(price);
@@ -301,6 +306,84 @@ function renderPurchased(){
  else view.replaceChildren(...groups);
 }
 
+
+function applyItemEdit(base){
+ const e=itemEdits.get(base.id);
+ const x={...base,purchased:overrides.get(base.id)??base.initiallyPurchased};
+ if(!e||!Number.isInteger(e.recipient)||!(recipients[e.recipient]||e.recipient===SHARED))return x;
+ x.name=e.name;x.shared=e.recipient===SHARED;
+ x.kid=x.shared?SHARED_LABEL:recipients[e.recipient];x.sharedWith=x.shared?e.sharedWith:null;
+ if(e.url!==null){x.original=e.url||null;x.offer=null;x.locked=false;x.price=x.savedPrice??(x.added?base.price:null);}
+ x.overridePrice=e.priceCents===null?null:e.priceCents/100;
+ if(x.overridePrice!==null||x.added)x.price=x.overridePrice;
+ x.overrideSize=e.wrapSize;
+ return x;
+}
+function appendScoreActions(li,x){
+ const controls=elem('div',null,'score-item-actions');
+ const edit=elem('button','Edit','secondary');edit.type='button';edit.disabled=!editsReady||!navigator.onLine;
+ edit.setAttribute('aria-label','Edit gift: '+x.name);edit.dataset.scoreFocus='edit-'+x.id;
+ edit.addEventListener('click',()=>openScoreEdit(x.id));
+ const mark=elem('button',pending.has(x.id)?'Saving…':x.purchased?'Undo purchased':'Mark purchased','secondary');mark.type='button';
+ mark.disabled=!connected||pending.has(x.id);
+ mark.setAttribute('aria-label',(x.purchased?'Undo purchased: ':'Mark purchased: ')+x.name);
+ mark.dataset.scoreFocus='purchase-'+x.id;
+ mark.addEventListener('click',()=>setPurchased(x,!x.purchased));controls.append(edit,mark);li.append(controls);
+}
+function scoreEditRecipients(){byId('edit-shared-picker').hidden=Number(byId('edit-recipient').value)!==SHARED;}
+function openScoreEdit(id){
+ const x=items.find(y=>y.id===id);
+ if(!x||x.skip||!editsReady||!navigator.onLine)return;
+ const select=byId('edit-recipient');
+ select.replaceChildren(...[...recipients,SHARED_LABEL].map((name,i)=>{const opt=elem('option',name);opt.value=String(i);return opt;}));
+ select.value=String(x.shared?SHARED:recipients.indexOf(x.kid));
+ const chosen=new Set(x.shared?x.sharedWith:recipients.map((_,i)=>i));
+ byId('edit-shared-with').replaceChildren(...recipients.map((name,i)=>{
+  const l=elem('label',null,'shared-kid');const c=elem('input');c.type='checkbox';c.value=String(i);c.checked=chosen.has(i);
+  l.append(c,document.createTextNode(' '+name));return l;
+ }));
+ scoreEditRecipients();
+ byId('edit-name').value=x.name;
+ byId('edit-price').value=x.overridePrice??(x.added?x.price:null)??'';
+ byId('edit-price').placeholder=scoreValue(x).cost.toFixed(2)+' estimated';
+ byId('edit-size').value=x.overrideSize??'';
+ byId('edit-url').value=x.original??'';
+ byId('edit-feedback').textContent='';
+ editing={id,startUrl:x.original??'',previousUrl:itemEdits.get(id)?.url??null};
+ byId('score-edit').showModal();
+}
+async function saveScoreEdit(event){
+ event.preventDefault();
+ if(!editing||savingEdit||!editsReady||!navigator.onLine)return;
+ const {id,startUrl,previousUrl}=editing;
+ const feedback=byId('edit-feedback'), name=byId('edit-name').value.trim(), recipient=Number(byId('edit-recipient').value);
+ const p=byId('edit-price').value, z=byId('edit-size').value, raw=byId('edit-url').value.trim();
+ const sharedWith=recipient===SHARED?[...byId('edit-shared-with').querySelectorAll('input:checked')].map(c=>Number(c.value)):[];
+ if(!name||(!recipients[recipient]&&recipient!==SHARED)){feedback.textContent='Enter a name and choose who the gift is for.';return;}
+ if(recipient===SHARED&&sharedWith.length<2){feedback.textContent='Choose at least two recipients for a shared gift.';return;}
+ if(p!==''&&(!Number.isFinite(Number(p))||Number(p)<0||Number(p)>10000)){feedback.textContent='Enter a price from $0 to $10,000, or leave it blank.';return;}
+ let url=raw===startUrl?previousUrl:raw;
+ if(url){
+  try{const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.href.length>1000)throw Error();url=u.href;}
+  catch{feedback.textContent='Enter a regular HTTPS link, or leave it blank.';return;}
+ }
+ savingEdit=true;byId('edit-save').disabled=true;byId('edit-cancel').disabled=true;feedback.textContent='Saving…';
+ try{
+  await firebaseSetDoc(makeDoc(editsRef,id),{name,recipient,sharedWith,url,priceCents:p===''?null:Math.round(Number(p)*100),wrapSize:z===''?null:Number(z),updatedAt:stamp()});
+  byId('score-edit').close();notice.textContent='Updated gift: '+name;
+ }catch{feedback.textContent='Could not save this edit. Check your connection and try again.';}
+ finally{savingEdit=false;byId('edit-save').disabled=false;byId('edit-cancel').disabled=false;}
+}
+byId('edit-recipient').addEventListener('change',scoreEditRecipients);
+byId('edit-gift-form').addEventListener('submit',saveScoreEdit);
+byId('edit-cancel').addEventListener('click',()=>byId('score-edit').close());
+byId('score-edit').addEventListener('cancel',e=>{if(savingEdit)e.preventDefault();});
+byId('score-edit').addEventListener('close',()=>{
+ const id=editing?.id;editing=null;
+ const button=[...byId('score-content').querySelectorAll('[data-score-focus]')].find(e=>e.dataset.scoreFocus==='edit-'+id);
+ (button??byId('score-scope')).focus({preventScroll:true});
+});
+
 const sizeLabels=['','Small','Medium','Large'];
 const costRules=[
  [/\b(?:2|two)\s+.*sweatshirts\b/i,55],
@@ -329,15 +412,16 @@ function scoreValue(x){
  const valid=n=>n!==null&&n!==''&&Number.isFinite(Number(n))&&Number(n)>=0;
  const stated=name.match(/\$\s*(\d+(?:\.\d{1,2})?)(?![\d.])/);
  let cost, source, guessed=false;
- if(x.added&&valid(x.price)){cost=Number(x.price);source='Family-entered';}
+ if(valid(x.overridePrice)){cost=Number(x.overridePrice);source='Family-entered';}
+ else if(x.added&&valid(x.price)){cost=Number(x.price);source='Family-entered';}
  else if(x.locked&&valid(x.offer?.[0])){cost=Number(x.offer[0]);source='Matched listing';}
  else if(valid(x.savedPrice)){cost=Number(x.savedPrice);source='Saved wishlist price';}
  else if(stated){cost=Number(stated[1]);source='Amount in gift name';}
  else if(valid(x.offer?.[0])){cost=Number(x.offer[0]);source='Comparable listing estimate';guessed=true;}
  else {cost=costRules.find(([pattern])=>pattern.test(name))?.[1]??25;source='Rough category estimate';guessed=true;}
- const size=/\b(digital|download|gift card|gift certificate|giftcard|cash|subscription|tickets|experience)\b/i.test(name)?0
+ const size=x.overrideSize??(/\b(digital|download|gift card|gift certificate|giftcard|cash|subscription|tickets|experience)\b/i.test(name)?0
    :/\b(bike|bicycle|trampoline|keyboard piano|piano keyboard|electronic keyboard|keyboard|scooter|dollhouse|desk|vanity|bedding|comforter|sheets|floor lamp|ride on|bean bag|large plush|giant)\b/i.test(name)?3
-   :/\b(book|uno|cards|stickers|lip balm|keychain|hair clips|necklace|earrings|socks|bracelet|nail polish|phone case|earbuds|mascara|passport holder|underwear|card set|pass the pigs)\b/i.test(name)?1:2;
+   :/\b(book|uno|cards|stickers|lip balm|keychain|hair clips|necklace|earrings|socks|bracelet|nail polish|phone case|earbuds|mascara|passport holder|underwear|card set|pass the pigs)\b/i.test(name)?1:2);
  return {cost,size,source,guessed};
 }
 function scoreData(all,kids,includeWishlist){
@@ -397,14 +481,15 @@ function renderScore(){
    const list=elem('ul',null,'score-lines');
    for(const line of k.lines){
     const li=elem('li');li.append(elem('strong',line.x.name),elem('span',(line.x.shared?line.targets.join(', ')+' · ':'')+'≈'+money(line.cost)+' · '+(sizeLabels[line.size]||'No wrap')+' · '+line.source));
-    list.append(li);
+    appendScoreActions(li,line.x);list.append(li);
    }
    d.append(list);
   }
   card.append(d);cards.append(card);
  }
  zone.replaceChildren(top,cards);
- if(prevFocus)[...zone.querySelectorAll('summary')].find(s=>s.dataset.scoreFocus===prevFocus)?.focus({preventScroll:true});
+ if(!editsReady)zone.append(elem('p','Item edits are temporarily unavailable. You can still mark purchases.','score-note'));
+ if(prevFocus)[...zone.querySelectorAll('[data-score-focus]')].find(s=>s.dataset.scoreFocus===prevFocus)?.focus({preventScroll:true});
 }
 
 function setTab(next){
@@ -474,7 +559,7 @@ const sheetCols=[
  {key:'price',label:'Price',num:true,get:x=>x.skip?null:(x.price??x.savedPrice??null)},
  {key:'pricetype',label:'Price type',get:x=>{
    if(x.skip)return '';
-   if(x.added)return x.price!==null?'Family-entered':'';
+   if(x.overridePrice!=null||x.added)return x.price!==null?'Family-entered':'';
    if(x.offer?.[0]!=null)return x.offer[3]||'Retailer price';
    if((x.savedPrice??null)!==null)return 'Giftster saved price';
    return '';

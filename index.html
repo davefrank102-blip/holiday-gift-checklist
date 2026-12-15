@@ -50,7 +50,7 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
 .person.shared{background:#ece7f6;color:#4a3678}.shared-for{font-size:.86rem;color:#4a3678;font-weight:650;margin:4px 0 0}.sections{display:flex;flex-direction:column;gap:8px}.sections>.kid-group{margin-top:10px}
 
 .score-toolbar{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.score-toolbar h2{margin:0;color:var(--forest);font-size:1.45rem}.score-toolbar p{margin:3px 0 0;color:var(--weak);font-size:.92rem}.score-toolbar label{display:grid;gap:3px;font-weight:700;font-size:.84rem}.score-toolbar select{font:inherit;font-size:1rem;min-height:44px;background:#fff;color:var(--ink);padding:4px 10px;border:1px solid #a7b9b0;border-radius:8px}.score-summary{display:grid;gap:4px;background:var(--soft);color:var(--forest);padding:12px 14px;border-radius:12px;border:1px solid var(--rule);margin-bottom:12px}.score-summary span{font-size:.9rem}.score-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.score-card,.score-shared{background:#fff;padding:14px;border:1px solid var(--rule);border-radius:13px;min-width:0}.score-card h3{margin:0;color:var(--forest)}.score-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px 0}.score-metrics dt,.score-note,.score-lines span{color:var(--weak);font-size:.81rem}.score-metrics dd{margin:2px 0 0;font-weight:780;color:var(--forest);overflow-wrap:anywhere}.score-note{margin:5px 0}.score-card summary,.score-shared summary{cursor:pointer;color:var(--forest);font-weight:700;padding:6px 0}.score-lines{padding:0;list-style:none;margin:0}.score-lines li{padding:6px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}.score-lines span{display:block}.score-shared,.score-method{margin-top:12px}.score-shared-card{background:#faf7ff;border-color:#d3c5e8}.score-shared-card h3{color:#4a3678}@media(min-width:1050px){.score-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:1049px) and (min-width:700px){.score-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:699px){.score-cards{grid-template-columns:1fr}}
-</style>
+.score-item-actions{display:flex;gap:6px;flex-wrap:wrap;margin:5px 0 2px}.score-item-actions button{min-height:38px;padding:4px 9px;font-size:.8rem;border-radius:7px}.score-item-actions button:disabled{opacity:.5}.score-dialog{border:1px solid var(--rule);border-radius:16px;padding:17px;width:min(510px,calc(100% - 24px));max-height:90vh;color:var(--ink)}.score-dialog::backdrop{background:#182b2780}.score-dialog h2{margin:0 0 6px}.score-dialog .filters{grid-template-columns:1fr 1fr;padding:0;border:0}.score-dialog .full-field{grid-column:1/-1}.score-dialog .score-note{margin-top:7px}.score-dialog .mark{margin-top:0}</style>
 </head>
 <body>
 <header class="hero"><div class="wrap">
@@ -124,8 +124,25 @@ main{padding:23px 0 50px}fieldset{border:0;margin:0;padding:0;min-width:0}legend
    <div class="sheet-scroll" tabindex="0" role="region" aria-label="All gifts table, scrollable"><table class="sheet" id="sheet-table"></table></div>
    <p id="sheet-totals" class="sheet-totals"></p>
   </section>
+  <dialog id="score-edit" class="score-dialog" aria-labelledby="score-edit-title">
+    <form id="edit-gift-form">
+     <h2 id="score-edit-title">Edit gift</h2>
+     <p class="score-note">Edits sync for everyone with the family link.</p>
+     <div class="filters">
+      <label class="full-field">Gift name<input id="edit-name" required maxlength="100"></label>
+      <label>For<select id="edit-recipient" required></select></label>
+      <label>Wrap size<select id="edit-size"><option value="">Estimate automatically</option><option value="0">No wrap</option><option value="1">Small</option><option value="2">Medium</option><option value="3">Large</option></select></label>
+      <fieldset class="shared-picker" id="edit-shared-picker" hidden><legend>Shared with</legend><div id="edit-shared-with" class="shared-kids"></div></fieldset>
+      <label>Price ($)<input id="edit-price" type="number" min="0" max="10000" step=".01" inputmode="decimal"></label>
+      <label class="full-field">Store link<input id="edit-url" type="url" maxlength="1000"></label>
+     </div>
+     <button class="mark" type="submit" id="edit-save">Save changes</button>
+     <button class="secondary" type="button" id="edit-cancel">Cancel</button>
+     <p id="edit-feedback" role="status" aria-live="polite"></p>
+    </form>
+  </dialog>
   <noscript>Open this file in a browser with JavaScript enabled to see the gift list.</noscript>
 </main>
-<script type="module" src="./app.js?v=9"></script>
+<script type="module" src="./app.js?v=10"></script>
 </body>
 </html>

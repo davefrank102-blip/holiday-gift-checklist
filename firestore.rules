@@ -43,6 +43,30 @@ service cloud.firestore {
           && validAddition(request.resource.data);
         allow update, delete: if false;
       }
+      match /edits/{giftId} {
+        allow get, list: if openBoard(id);
+        allow create, update: if openBoard(id) && allowedGift(id, giftId)
+          && request.resource.data.keys().hasAll(['name','recipient','sharedWith','url','priceCents','wrapSize','updatedAt'])
+          && request.resource.data.keys().hasOnly(['name','recipient','sharedWith','url','priceCents','wrapSize','updatedAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+          && request.resource.data.recipient is int
+          && request.resource.data.recipient >= 0 && request.resource.data.recipient <= 3
+          && (request.resource.data.recipient == 3
+              ? validSharedWith(request.resource.data.sharedWith)
+              : request.resource.data.sharedWith == [])
+          && (request.resource.data.url == null
+              || (request.resource.data.url is string && request.resource.data.url.size() <= 1000
+                  && (request.resource.data.url == '' || request.resource.data.url.matches('^https://[^/@?# ]+([/?#].*)?$'))))
+          && (request.resource.data.priceCents == null
+              || (request.resource.data.priceCents is int && request.resource.data.priceCents >= 0
+                  && request.resource.data.priceCents <= 1000000))
+          && (request.resource.data.wrapSize == null
+              || (request.resource.data.wrapSize is int && request.resource.data.wrapSize >= 0
+                  && request.resource.data.wrapSize <= 3))
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
       match /purchases/{giftId} {
         allow get, list: if openBoard(id);
         allow create, update: if openBoard(id)
