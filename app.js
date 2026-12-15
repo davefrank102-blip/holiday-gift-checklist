@@ -78,7 +78,7 @@ async function setPurchased(x,value){
   notice.textContent='Could not save the change. Check your connection and try again.';
  } finally {pending.delete(x.id);render();}
 }
-async function start(){
+async function start(authenticatedApp){
  const token=location.hash.match(/^#\/h\/([a-f0-9]{64})$/)?.[1];
  if(!token){sync.textContent='The full family link is required to view or update this checklist.';return;}
  if(!firebaseConfig?.projectId){sync.textContent='The shared database is not configured yet.';return;}
@@ -89,7 +89,7 @@ async function start(){
    import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js'),
    import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js')
   ]);
-  const db=initializeFirestore(initializeApp(firebaseConfig),{experimentalAutoDetectLongPolling:true});
+  const db=initializeFirestore(authenticatedApp,{experimentalAutoDetectLongPolling:true});
   const board=doc(db,'giftBoards',id);
   const snapshot=await getDocFromServer(board);
   if(!snapshot.exists()){sync.textContent='This family link doesn’t point to an active board.';return;}
@@ -668,7 +668,74 @@ function renderSheet(){
 ['sheet-kid','sheet-status'].forEach(id=>byId(id).addEventListener('change',renderSheet));
 byId('sheet-query').addEventListener('input',renderSheet);
 
-start();
+
+const TRACKER_EMAIL='gift-tracker@holiday-gift-checklist.firebaseapp.com';
+const IDLE_MS=60000;
+let lockTimer=0,idleUntil=0,unlocked=false,trackerAuth=null,trackerSignOut=null;
+function hidePrivateBoard(){
+ document.body.classList.remove('tracker-unlocked');
+ document.querySelector('main.wrap').inert=true;
+ if(byId('score-edit').open)byId('score-edit').close();
+}
+function lockBoard(){
+ if(!unlocked)return;
+ unlocked=false;clearTimeout(lockTimer);hidePrivateBoard();
+ if(trackerAuth)void trackerSignOut(trackerAuth).catch(()=>{});
+ location.reload();
+}
+function checkIdle(){if(unlocked&&Date.now()>=idleUntil)lockBoard();}
+function recordActivity(event){
+ if(!unlocked||(event&&!event.isTrusted))return;
+ if(event&&Date.now()>=idleUntil){lockBoard();return;}
+ idleUntil=Date.now()+IDLE_MS;
+ clearTimeout(lockTimer);
+ lockTimer=setTimeout(checkIdle,IDLE_MS);
+}
+for(const e of ['pointerdown','pointermove','keydown','touchstart','touchmove','wheel','scroll']){
+ window.addEventListener(e,recordActivity,{passive:true,capture:true});
+}
+document.addEventListener('visibilitychange',checkIdle);
+window.addEventListener('focus',checkIdle);
+window.addEventListener('pagehide',hidePrivateBoard);
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+byId('lock-now').addEventListener('click',lockBoard);
+async function bindUnlock(){
+ const help=byId('unlock-status'), form=byId('unlock-form'), submit=byId('unlock-submit'), input=byId('tracker-password');
+ if(!/^#\/h\/[a-f0-9]{64}$/.test(location.hash)){help.textContent='Open the full family link to unlock the tracker.';return;}
+ if(!firebaseConfig?.projectId){help.textContent='The tracker isn’t configured yet.';return;}
+ try{
+  const [{initializeApp},{initializeAuth,inMemoryPersistence,signInWithEmailAndPassword,signOut}]=await Promise.all([
+   import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js'),
+   import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js')
+  ]);
+  const app=initializeApp(firebaseConfig);
+  trackerAuth=initializeAuth(app,{persistence:inMemoryPersistence});
+  trackerSignOut=signOut;
+  form.hidden=false;help.textContent='';input.focus();
+  form.addEventListener('submit',async e=>{
+   e.preventDefault();
+   if(submit.disabled||!input.value)return;
+   submit.disabled=true;help.textContent='Unlocking…';
+   try{
+    await signInWithEmailAndPassword(trackerAuth,TRACKER_EMAIL,input.value);
+    input.value='';
+    document.querySelector('main.wrap').inert=false;
+    document.body.classList.add('tracker-unlocked');
+    unlocked=true;recordActivity();
+    await start(app);
+    if(unlocked)byId('lock-now').focus({preventScroll:true});
+   }catch(err){
+    const code=err?.code;
+    help.textContent=code==='auth/network-request-failed'?'Can’t reach the tracker. Check your connection and try again.'
+     :code==='auth/too-many-requests'?'Too many attempts. Wait a bit and try again.'
+     :'That password didn’t unlock the tracker.';
+    input.select();
+   }finally{submit.disabled=false;}
+  });
+ }catch{help.textContent='Could not load the lock screen. Check your connection and reload.';}
+}
+
+bindUnlock();
 
 function updateSharedPicker(){
  const on=byId('new-recipient').value==='shared';

@@ -3,8 +3,9 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function validBoard(id) { return id.matches('^[a-f0-9]{64}$'); }
     function boardPath(id) { return /databases/$(database)/documents/giftBoards/$(id); }
+    function trackerUser() { return request.auth != null && request.auth.uid == 'JyPvGh7OiLhUIeBiwal57i7eHXS2'; }
     function openBoard(id) {
-      return validBoard(id) && exists(boardPath(id)) && get(boardPath(id)).data.enabled == true;
+      return trackerUser() && validBoard(id) && exists(boardPath(id)) && get(boardPath(id)).data.enabled == true;
     }
     function isAdded(id, giftId) {
       return giftId.matches('^[A-Za-z0-9]{20}$')
@@ -34,7 +35,7 @@ service cloud.firestore {
         && d.createdAt == request.time;
     }
     match /giftBoards/{id} {
-      allow get: if validBoard(id) && resource.data.enabled == true;
+      allow get: if trackerUser() && validBoard(id) && resource.data.enabled == true;
       allow list, write: if false;
       match /additions/{giftId} {
         allow get, list: if openBoard(id);
