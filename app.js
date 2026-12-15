@@ -342,23 +342,20 @@ function scoreValue(x){
 }
 function scoreData(all,kids,includeWishlist){
  const eligible=all.filter(x=>!x.skip&&(includeWishlist||x.purchased));
- const byKid=new Map(kids.map(name=>[name,{name,own:0,shared:0,cost:0,points:0,guesses:0,lines:[]}]));
- const shared=[];
+ const byKid=new Map(kids.map(name=>[name,{name,own:0,cost:0,points:0,guesses:0,lines:[]}]));
+ const shared={name:'Shared',own:0,cost:0,points:0,guesses:0,lines:[]};
  let total=0,guesses=0;
  for(const x of eligible){
   const v=scoreValue(x);
   const targets=x.shared?[...new Set((x.sharedWith||[]).map(i=>kids[i]).filter(Boolean))]:[x.kid].filter(n=>byKid.has(n));
   if(!targets.length)continue;
   total+=v.cost;guesses+=Number(v.guessed);
-  if(x.shared)shared.push({...v,x,targets});
-  for(const n of targets){
-   const k=byKid.get(n);
-   k[x.shared?'shared':'own']++;
-   k.cost+=v.cost/targets.length;
-   if(!x.shared)k.points+=v.size;
-   k.guesses+=Number(v.guessed);
-   k.lines.push({...v,x,allocated:v.cost/targets.length});
-  }
+  const k=x.shared?shared:byKid.get(targets[0]);
+  k.own++;
+  k.cost+=v.cost;
+  k.points+=v.size;
+  k.guesses+=Number(v.guessed);
+  k.lines.push({...v,x,targets});
  }
  return {rows:[...byKid.values()],shared,total,guesses,count:eligible.length};
 }
@@ -380,42 +377,33 @@ function renderScore(){
  const spread=key=>rows.length?Math.max(...rows.map(k=>k[key]))-Math.min(...rows.map(k=>k[key])):0;
  const top=elem('div',null,'score-summary');
  top.append(elem('strong',count+' '+(includeWishlist?'gifts on the list':'gifts marked purchased')+' · ≈'+approxUsd.format(total)));
- top.append(elem('span','Largest gaps: '+spread('own')+' individual gifts · ≈'+approxUsd.format(spread('cost'))+' · '+spread('points')+' size points'));
+ top.append(elem('span','Largest gaps between kids: '+spread('own')+' individual gifts · ≈'+approxUsd.format(spread('cost'))+' · '+spread('points')+' size points'));
  if(guesses)top.append(elem('span',guesses+' '+(guesses===1?'gift uses':'gifts use')+' a rough or comparable price estimate.'));
  const cards=elem('div',null,'score-cards');
- for(const [i,k] of rows.entries()){
-  const card=elem('article',null,'score-card');
+ for(const [i,k] of [...rows,shared].entries()){
+  const isShared=k===shared;
+  const card=elem('article',null,isShared?'score-card score-shared-card':'score-card');
   card.append(elem('h3',k.name));
   const metrics=elem('dl',null,'score-metrics');
-  const specs=[['Individual gifts',k.own],['Estimated value','≈'+approxUsd.format(k.cost)],['Wrap size',k.points+' pts']];
+  const specs=[[isShared?'Shared gifts':'Individual gifts',k.own],['Estimated value','≈'+approxUsd.format(k.cost)],['Wrap size',k.points+' pts']];
   for(const [label,val] of specs){
    const box=elem('div');box.append(elem('dt',label),elem('dd',val));metrics.append(box);
   }
-  card.append(metrics,elem('p',k.shared+' shared '+(k.shared===1?'gift':'gifts')+' · '+k.guesses+' rough '+(k.guesses===1?'price':'prices'),'score-note'));
+  card.append(metrics,elem('p',(isShared?'Not included in the kids’ totals · ':'')+k.guesses+' rough '+(k.guesses===1?'price':'prices'),'score-note'));
   const d=elem('details');d.dataset.key='kid-'+i;d.open=open.has(d.dataset.key);
   const summary=elem('summary','Gift-by-gift breakdown');summary.dataset.scoreFocus=d.dataset.key;d.append(summary);
   if(!k.lines.length)d.append(elem('p','No gifts in this view.','score-note'));
   else {
    const list=elem('ul',null,'score-lines');
    for(const line of k.lines){
-    const li=elem('li');li.append(elem('strong',line.x.name),elem('span',(line.x.shared?'Shared · ≈'+money(line.allocated)+' share':'≈'+money(line.cost))+' · '+(sizeLabels[line.size]||'No wrap')+' · '+line.source));
+    const li=elem('li');li.append(elem('strong',line.x.name),elem('span',(line.x.shared?line.targets.join(', ')+' · ':'')+'≈'+money(line.cost)+' · '+(sizeLabels[line.size]||'No wrap')+' · '+line.source));
     list.append(li);
    }
    d.append(list);
   }
   card.append(d);cards.append(card);
  }
- const pieces=[top,cards];
- if(shared.length){
-  const d=elem('details',null,'score-shared');d.dataset.key='shared';d.open=open.has(d.dataset.key);
-  const s=elem('summary',shared.length+' shared '+(shared.length===1?'gift':'gifts')+' · ≈'+approxUsd.format(shared.reduce((sum,x)=>sum+x.cost,0))+' total');s.dataset.scoreFocus='shared';
-  const list=elem('ul',null,'score-lines');
-  for(const line of shared){
-   const li=elem('li');li.append(elem('strong',line.x.name),elem('span',line.targets.join(', ')+' · '+(sizeLabels[line.size]||'No wrap')+' · ≈'+money(line.cost)+' · '+line.source));list.append(li);
-  }
-  d.append(s,list);pieces.push(d);
- }
- zone.replaceChildren(...pieces);
+ zone.replaceChildren(top,cards);
  if(prevFocus)[...zone.querySelectorAll('summary')].find(s=>s.dataset.scoreFocus===prevFocus)?.focus({preventScroll:true});
 }
 
