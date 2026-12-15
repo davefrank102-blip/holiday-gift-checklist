@@ -300,16 +300,123 @@ function renderPurchased(){
  else if(!bought.length&&(kid==='All'||kid===SHARED_LABEL))view.replaceChildren(elem('p','No gifts are marked purchased yet. Use “Mark purchased” on a gift and it will show up here.','empty'));
  else view.replaceChildren(...groups);
 }
+
+const sizeLabels=['','Small','Medium','Large'];
+const costRules=[
+ [/\b(laptop|chromebook|ipad|macbook|iphone|smartphone|cell phone|gaming console|nintendo switch)\b/i,200],
+ [/\b(keyboard piano|piano keyboard|electronic keyboard|bike|bicycle|trampoline|scooter|dollhouse|vanity|desk)\b/i,90],
+ [/\b(airpods|wireless earbuds|headphones|ice skates|roller skates|instant camera|boots|sneakers)\b/i,55],
+ [/\b(cash|gift card|gift certificate)\b/i,25],
+ [/\b(backpack|hoodie|sweatshirt|blanket|bath sheet|lego|building set|water bottle|perfume|plush|stuffed animal)\b/i,30],
+ [/\b(board game|headset|pajamas|doll|craft kit|slime kit|lamp|towel|puzzle|shirt)\b/i,25],
+ [/\b(book|uno|cards|stickers|lip balm|keychain|hair clips|necklace|earrings|socks|bracelet|nail polish)\b/i,12]
+];
+function scoreValue(x){
+ const name=x.name||'';
+ const valid=n=>n!==null&&n!==''&&Number.isFinite(Number(n))&&Number(n)>=0;
+ const stated=name.match(/\$\s*(\d+(?:\.\d{1,2})?)(?![\d.])/);
+ let cost, source, guessed=false;
+ if(x.added&&valid(x.price)){cost=Number(x.price);source='Family-entered';}
+ else if(x.locked&&valid(x.offer?.[0])){cost=Number(x.offer[0]);source='Matched listing';}
+ else if(valid(x.savedPrice)){cost=Number(x.savedPrice);source='Saved wishlist price';}
+ else if(stated){cost=Number(stated[1]);source='Amount in gift name';}
+ else if(valid(x.offer?.[0])){cost=Number(x.offer[0]);source='Comparable listing estimate';guessed=true;}
+ else {cost=costRules.find(([pattern])=>pattern.test(name))?.[1]??25;source='Rough category estimate';guessed=true;}
+ const size=/\b(digital|download|gift card|gift certificate|giftcard|cash|subscription|tickets|experience)\b/i.test(name)?0
+   :/\b(bike|bicycle|trampoline|keyboard piano|piano keyboard|electronic keyboard|scooter|dollhouse|desk|vanity|floor lamp|ride on|bean bag|large plush|giant)\b/i.test(name)?3
+   :/\b(book|uno|cards|stickers|lip balm|keychain|hair clips|necklace|earrings|socks|bracelet|nail polish|phone case|earbuds|mascara|passport holder)\b/i.test(name)?1:2;
+ return {cost,size,source,guessed};
+}
+function scoreData(all,kids,includeWishlist){
+ const eligible=all.filter(x=>!x.skip&&(includeWishlist||x.purchased));
+ const byKid=new Map(kids.map(name=>[name,{name,own:0,shared:0,cost:0,points:0,guesses:0,lines:[]}]));
+ const shared=[];
+ let total=0,guesses=0;
+ for(const x of eligible){
+  const v=scoreValue(x);
+  const targets=x.shared?[...new Set((x.sharedWith||[]).map(i=>kids[i]).filter(Boolean))]:[x.kid].filter(n=>byKid.has(n));
+  if(!targets.length)continue;
+  total+=v.cost;guesses+=Number(v.guessed);
+  if(x.shared)shared.push({...v,x,targets});
+  for(const n of targets){
+   const k=byKid.get(n);
+   k[x.shared?'shared':'own']++;
+   k.cost+=v.cost/targets.length;
+   if(!x.shared)k.points+=v.size;
+   k.guesses+=Number(v.guessed);
+   k.lines.push({...v,x,allocated:v.cost/targets.length});
+  }
+ }
+ return {rows:[...byKid.values()],shared,total,guesses,count:eligible.length};
+}
+const approxUsd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+function renderScore(){
+ const zone=byId('score-content'), view=byId('score-view');
+ const includeWishlist=byId('score-scope').value==='all';
+ const open=new Set([...zone.querySelectorAll('details[open]')].map(d=>d.dataset.key));
+ const prevFocus=view.contains(document.activeElement)?document.activeElement?.dataset?.scoreFocus:null;
+ if(!loaded){
+  zone.replaceChildren(elem('p','Open the full family link to load the scorecard.','empty'));
+  return;
+ }
+ if(!connected||!addReady){
+  zone.replaceChildren(elem('p','Waiting for the latest shared gifts and purchase marks…','empty'));
+  return;
+ }
+ const {rows,shared,total,guesses,count}=scoreData(items,recipients,includeWishlist);
+ const spread=key=>rows.length?Math.max(...rows.map(k=>k[key]))-Math.min(...rows.map(k=>k[key])):0;
+ const top=elem('div',null,'score-summary');
+ top.append(elem('strong',count+' '+(includeWishlist?'gifts on the list':'gifts marked purchased')+' · ≈'+approxUsd.format(total)));
+ top.append(elem('span','Largest gaps: '+spread('own')+' individual gifts · ≈'+approxUsd.format(spread('cost'))+' · '+spread('points')+' size points'));
+ if(guesses)top.append(elem('span',guesses+' '+(guesses===1?'gift uses':'gifts use')+' a rough or comparable price estimate.'));
+ const cards=elem('div',null,'score-cards');
+ for(const [i,k] of rows.entries()){
+  const card=elem('article',null,'score-card');
+  card.append(elem('h3',k.name));
+  const metrics=elem('dl',null,'score-metrics');
+  const specs=[['Individual gifts',k.own],['Estimated value','≈'+approxUsd.format(k.cost)],['Wrap size',k.points+' pts']];
+  for(const [label,val] of specs){
+   const box=elem('div');box.append(elem('dt',label),elem('dd',val));metrics.append(box);
+  }
+  card.append(metrics,elem('p',k.shared+' shared '+(k.shared===1?'gift':'gifts')+' · '+k.guesses+' rough '+(k.guesses===1?'price':'prices'),'score-note'));
+  const d=elem('details');d.dataset.key='kid-'+i;d.open=open.has(d.dataset.key);
+  const summary=elem('summary','Gift-by-gift breakdown');summary.dataset.scoreFocus=d.dataset.key;d.append(summary);
+  if(!k.lines.length)d.append(elem('p','No gifts in this view.','score-note'));
+  else {
+   const list=elem('ul',null,'score-lines');
+   for(const line of k.lines){
+    const li=elem('li');li.append(elem('strong',line.x.name),elem('span',(line.x.shared?'Shared · ≈'+money(line.allocated)+' share':'≈'+money(line.cost))+' · '+(sizeLabels[line.size]||'No wrap')+' · '+line.source));
+    list.append(li);
+   }
+   d.append(list);
+  }
+  card.append(d);cards.append(card);
+ }
+ const pieces=[top,cards];
+ if(shared.length){
+  const d=elem('details',null,'score-shared');d.dataset.key='shared';d.open=open.has(d.dataset.key);
+  const s=elem('summary',shared.length+' shared '+(shared.length===1?'gift':'gifts')+' · ≈'+approxUsd.format(shared.reduce((sum,x)=>sum+x.cost,0))+' total');s.dataset.scoreFocus='shared';
+  const list=elem('ul',null,'score-lines');
+  for(const line of shared){
+   const li=elem('li');li.append(elem('strong',line.x.name),elem('span',line.targets.join(', ')+' · '+(sizeLabels[line.size]||'No wrap')+' · ≈'+money(line.cost)+' · '+line.source));list.append(li);
+  }
+  d.append(s,list);pieces.push(d);
+ }
+ zone.replaceChildren(...pieces);
+ if(prevFocus)[...zone.querySelectorAll('summary')].find(s=>s.dataset.scoreFocus===prevFocus)?.focus({preventScroll:true});
+}
+
 function setTab(next){
  tab=next;
- for(const [id,name] of [['tab-list','list'],['tab-purchased','purchased'],['tab-sheet','sheet']]){
+ for(const [id,name] of [['tab-list','list'],['tab-purchased','purchased'],['tab-score','score'],['tab-sheet','sheet']]){
   const b=byId(id);b.setAttribute('aria-selected',String(tab===name));b.tabIndex=tab===name?0:-1;
  }
  byId('list-view').hidden=tab!=='list';
  byId('purchased-view').hidden=tab!=='purchased';
  byId('sheet-view').hidden=tab!=='sheet';
- byId('kids').closest('fieldset').hidden=tab==='sheet';
- document.querySelector('.viewtoggle').hidden=tab==='sheet';
+ byId('score-view').hidden=tab!=='score';
+  byId('kids').closest('fieldset').hidden=tab==='sheet'||tab==='score';
+ document.querySelector('.viewtoggle').hidden=tab==='sheet'||tab==='score';
  document.querySelector('main.wrap').classList.toggle('wide',tab==='sheet');
  render();
 }
@@ -335,6 +442,7 @@ function render(){
  byId('tab-sheet-count').textContent=loaded?String(items.length):'';
  if(tab==='purchased')renderPurchased();
  if(tab==='sheet')renderSheet();
+  if(tab==='score')renderScore();
 }
 function choose(name){kid=name;document.querySelectorAll('[data-kid]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kid===kid)));render();}
 byId('kids').addEventListener('click',e=>{const b=e.target.closest('button[data-kid]');if(b)choose(b.dataset.kid);});
@@ -344,9 +452,11 @@ byId('view-cards').addEventListener('click',()=>setLayout('cards'));
 byId('view-list').addEventListener('click',()=>setLayout('list'));
 byId('tab-purchased').addEventListener('click',()=>setTab('purchased'));
 byId('tab-sheet').addEventListener('click',()=>setTab('sheet'));
+byId('tab-score').addEventListener('click',()=>setTab('score'));
+byId('score-scope').addEventListener('change',renderScore);
 document.querySelector('.tabs').addEventListener('keydown',e=>{
  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
- const order=['list','purchased','sheet'];const i=order.indexOf(tab);
+ const order=['list','purchased','score','sheet'];const i=order.indexOf(tab);
  const next=order[(i+(e.key==='ArrowRight'?1:order.length-1))%order.length];setTab(next);byId('tab-'+next).focus();
 });
 byId('filters').addEventListener('submit',e=>e.preventDefault());
